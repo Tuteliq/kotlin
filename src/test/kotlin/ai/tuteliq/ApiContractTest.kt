@@ -408,9 +408,17 @@ class ApiContractTest {
         assertEquals(-1, s.quota.requestsPerMonth)
 
         val quota = Stub("""{"apiKeyId":"key_1","tier":"pro","resetsInSeconds":30,"limits":{"requestsPerMinute":120,"requestsPerMonth":-1,"requestsPerDay":-1},"current":{"requestsThisMinute":3,"requestsToday":12},"remaining":{"requestsThisMinute":117,"requestsToday":-1}}""")
-        val q = quota.client().getQuota()
+        val q = quota.client().getUsageQuota()
         assertEquals("/api/v1/usage/quota", quota.last.url.encodedPath)
         assertEquals(117, q.remaining.requestsThisMinute)
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun `getQuota still calls the quota route`() = runTest {
+        val stub = Stub("""{"tier":"pro","remaining":{"requestsThisMinute":5,"requestsToday":-1}}""")
+        assertEquals(5, stub.client().getQuota().remaining.requestsThisMinute)
+        assertEquals("/api/v1/usage/quota", stub.last.url.encodedPath)
     }
 
     @Test
@@ -431,6 +439,366 @@ class ApiContractTest {
     }
 
     // =========================================================================
+    // Policy
+    // =========================================================================
+
+    @Test
+    fun `getPolicy and setPolicy use the policy route`() = runTest {
+        val get = Stub("""{"success":true,"config":{"bullying":{"enabled":true}}}""")
+        val policy = get.client().getPolicy()
+        assertEquals(HttpMethod.Get, get.last.method)
+        assertEquals("/api/v1/policy", get.last.url.encodedPath)
+        assertTrue(policy.success)
+        assertEquals(true, policy.config?.get("bullying")?.jsonObject?.get("enabled")?.jsonPrimitive?.boolean)
+
+        val set = Stub("""{"success":true,"config":{"bullying":{"minRiskScoreToFlag":0.5}},"message":"Policy updated"}""")
+        val updated = set.client().setPolicy(mapOf("bullying" to mapOf("minRiskScoreToFlag" to 0.5)))
+        assertEquals(HttpMethod.Put, set.last.method)
+        assertEquals("/api/v1/policy", set.last.url.encodedPath)
+        assertEquals(0.5, set.lastJson["config"]?.jsonObject?.get("bullying")?.jsonObject?.get("minRiskScoreToFlag")?.jsonPrimitive?.double)
+        assertEquals("Policy updated", updated.message)
+    }
+
+    // =========================================================================
+    // Policy automation rules
+    // =========================================================================
+
+    private val ruleJson = """{"id":"rule_1","name":"Escalate critical grooming","enabled":true,"endpoints":["grooming"],"conditions":{"min_severity":"critical","min_risk_score":0.8},"action":{"type":"escalate","escalate_to":"safety-team","override_severity":"high"},"priority":1,"created_at":"2026-11-01T10:00:00.000Z","updated_at":"2026-11-01T10:00:00.000Z"}"""
+
+    @Test
+    fun `listPolicyRules decodes the rules`() = runTest {
+        val stub = Stub("""{"success":true,"rules":[$ruleJson]}""")
+        val rule = stub.client().listPolicyRules().rules.single()
+        assertEquals(HttpMethod.Get, stub.last.method)
+        assertEquals("/api/v1/policy/automation", stub.last.url.encodedPath)
+        assertEquals(RuleSeverity.CRITICAL, rule.conditions.minSeverity)
+        assertEquals(0.8, rule.conditions.minRiskScore)
+        assertEquals(RuleActionType.ESCALATE, rule.action.type)
+        assertEquals("safety-team", rule.action.escalateTo)
+        assertEquals(RuleSeverity.HIGH, rule.action.overrideSeverity)
+        assertEquals(1, rule.priority)
+    }
+
+    @Test
+    fun `createPolicyRule sends every required field in snake case`() = runTest {
+        val stub = Stub("""{"success":true,"rule":$ruleJson}""")
+        val result = stub.client().createPolicyRule(
+            CreatePolicyRuleInput(
+                name = "Escalate critical grooming",
+                endpoints = listOf("grooming"),
+                conditions = PolicyRuleConditions(minSeverity = RuleSeverity.CRITICAL, ageGroups = listOf("13-17")),
+                action = PolicyRuleAction(RuleActionType.LOG_ONLY, notifyChannel = "email")
+            )
+        )
+        assertEquals(HttpMethod.Post, stub.last.method)
+        assertEquals("/api/v1/policy/automation", stub.last.url.encodedPath)
+        val body = stub.lastJson
+        assertEquals(setOf("name", "enabled", "endpoints", "conditions", "action", "priority"), body.keys)
+        assertEquals(true, body["enabled"]?.jsonPrimitive?.boolean)
+        assertEquals(0, body["priority"]?.jsonPrimitive?.int)
+        assertEquals("critical", body["conditions"]?.jsonObject?.get("min_severity")?.jsonPrimitive?.content)
+        assertEquals("13-17", body["conditions"]?.jsonObject?.get("age_groups")?.jsonArray?.single()?.jsonPrimitive?.content)
+        assertFalse("min_risk_score" in body["conditions"]!!.jsonObject)
+        assertEquals("log_only", body["action"]?.jsonObject?.get("type")?.jsonPrimitive?.content)
+        assertEquals("email", body["action"]?.jsonObject?.get("notify_channel")?.jsonPrimitive?.content)
+        assertEquals(setOf("type", "notify_channel"), body["action"]?.jsonObject?.keys)
+        assertEquals("rule_1", result.rule.id)
+    }
+
+    @Test
+    fun `getPolicyRule, updatePolicyRule and deletePolicyRule use the rule path`() = runTest {
+        val get = Stub("""{"success":true,"rule":$ruleJson}""")
+        assertEquals("rule_1", get.client().getPolicyRule("rule_1").rule.id)
+        assertEquals(HttpMethod.Get, get.last.method)
+        assertEquals("/api/v1/policy/automation/rule_1", get.last.url.encodedPath)
+
+        val update = Stub("""{"success":true,"rule":$ruleJson}""")
+        update.client().updatePolicyRule("rule_1", UpdatePolicyRuleInput(enabled = false, priority = 3))
+        assertEquals(HttpMethod.Put, update.last.method)
+        assertEquals("/api/v1/policy/automation/rule_1", update.last.url.encodedPath)
+        assertEquals(setOf("enabled", "priority"), update.lastJson.keys)
+        assertEquals(false, update.lastJson["enabled"]?.jsonPrimitive?.boolean)
+
+        val delete = Stub("""{"success":true,"message":"Rule deleted"}""")
+        val deleted = delete.client().deletePolicyRule("rule_1")
+        assertEquals(HttpMethod.Delete, delete.last.method)
+        assertEquals("/api/v1/policy/automation/rule_1", delete.last.url.encodedPath)
+        assertTrue(deleted.success)
+        assertEquals("Rule deleted", deleted.message)
+    }
+
+    @Test
+    fun `evaluatePolicyRules sends the hypothetical result and decodes the evaluation`() = runTest {
+        val stub = Stub("""{"success":true,"evaluation":{"rules_evaluated":2,"rules_matched":[{"rule_id":"rule_1","rule_name":"Escalate","action":"escalate","priority":1}],"policy_action":"escalate","policy_message":"Escalated","applied_rule":"rule_1"}}""")
+        val result = stub.client().evaluatePolicyRules(
+            EvaluatePolicyRulesInput("grooming", 0.92, RuleSeverity.CRITICAL, listOf("isolation"), ageGroup = "13-17")
+        )
+        assertEquals(HttpMethod.Post, stub.last.method)
+        assertEquals("/api/v1/policy/automation/evaluate", stub.last.url.encodedPath)
+        assertEquals(0.92, stub.lastJson["risk_score"]?.jsonPrimitive?.double)
+        assertEquals("critical", stub.lastJson["severity"]?.jsonPrimitive?.content)
+        assertEquals("13-17", stub.lastJson["age_group"]?.jsonPrimitive?.content)
+        assertEquals(PolicyAction.ESCALATE, result.evaluation.policyAction)
+        assertEquals(RuleActionType.ESCALATE, result.evaluation.rulesMatched.single().action)
+        assertEquals("rule_1", result.evaluation.appliedRule)
+    }
+
+    @Test
+    fun `policy enums decode allow and fall back to UNKNOWN`() = runTest {
+        val stub = Stub("""{"success":true,"evaluation":{"rules_evaluated":1,"rules_matched":[{"rule_id":"r","action":"quarantine","priority":0}],"policy_action":"allow"}}""")
+        val evaluation = stub.client().evaluatePolicyRules(EvaluatePolicyRulesInput("bullying", 0.1, RuleSeverity.LOW)).evaluation
+        assertEquals(PolicyAction.ALLOW, evaluation.policyAction)
+        assertEquals(RuleActionType.UNKNOWN, evaluation.rulesMatched.single().action)
+
+        val rule = Json.decodeFromString(PolicyRule.serializer(), """{"id":"r","name":"n","conditions":{"min_severity":"extreme"},"action":{"type":"flag","override_severity":"extreme"}}""")
+        assertEquals(RuleSeverity.UNKNOWN, rule.conditions.minSeverity)
+        assertEquals(RuleSeverity.UNKNOWN, rule.action.overrideSeverity)
+    }
+
+    // =========================================================================
+    // Detection settings
+    // =========================================================================
+
+    @Test
+    fun `getDetectionSettings decodes the settings`() = runTest {
+        val stub = Stub("""{"disabled_endpoints":["grooming"],"default_context":{"age_group":"13-17","platform":"chat","country":"SE"},"default_conversation_type":"gaming_chat","default_flag_profanity":false,"default_flag_risk_terms":true,"merge_incidents_by_external_id":true,"available_endpoints":["bullying","grooming"],"updated_at":"2026-11-01T10:00:00.000Z"}""")
+        val settings = stub.client().getDetectionSettings()
+        assertEquals(HttpMethod.Get, stub.last.method)
+        assertEquals("/api/v1/settings/detection", stub.last.url.encodedPath)
+        assertNull(settings.enabledEndpoints)
+        assertEquals(listOf("grooming"), settings.disabledEndpoints)
+        assertEquals("SE", settings.defaultContext?.country)
+        assertEquals("gaming_chat", settings.defaultConversationType)
+        assertEquals(true, settings.defaultFlagRiskTerms)
+        assertEquals(true, settings.mergeIncidentsByExternalId)
+        assertEquals(2, settings.availableEndpoints.size)
+    }
+
+    @Test
+    fun `updateDetectionSettings sends only the fields set`() = runTest {
+        val stub = Stub("""{"success":true,"settings":{"enabled_endpoints":["unsafe"]},"message":"Detection settings updated."}""")
+        val result = stub.client().updateDetectionSettings(
+            UpdateDetectionSettingsInput(
+                enabledEndpoints = listOf("unsafe"),
+                defaultContext = DetectionDefaultContext(ageGroup = "adult"),
+                defaultConversationType = "gaming_chat",
+                mergeIncidentsByExternalId = false
+            )
+        )
+        assertEquals(HttpMethod.Put, stub.last.method)
+        assertEquals("/api/v1/settings/detection", stub.last.url.encodedPath)
+        assertEquals(setOf("enabled_endpoints", "default_context", "default_conversation_type", "merge_incidents_by_external_id"), stub.lastJson.keys)
+        assertEquals(setOf("age_group"), stub.lastJson["default_context"]?.jsonObject?.keys)
+        assertEquals(false, stub.lastJson["merge_incidents_by_external_id"]?.jsonPrimitive?.boolean)
+        assertTrue(result.success)
+        assertTrue(result.settings!!.containsKey("enabled_endpoints"))
+    }
+
+    @Test
+    fun `enabled and disabled endpoints together are refused`() {
+        assertTrue(runCatching {
+            UpdateDetectionSettingsInput(enabledEndpoints = listOf("unsafe"), disabledEndpoints = listOf("grooming"))
+        }.exceptionOrNull() is IllegalArgumentException)
+    }
+
+    @Test
+    fun `resetDetectionSettings uses DELETE`() = runTest {
+        val stub = Stub("""{"success":true,"message":"Detection settings reset."}""")
+        val result = stub.client().resetDetectionSettings()
+        assertEquals(HttpMethod.Delete, stub.last.method)
+        assertEquals("/api/v1/settings/detection", stub.last.url.encodedPath)
+        assertTrue(result.success)
+    }
+
+    // =========================================================================
+    // Threat intelligence
+    // =========================================================================
+
+    @Test
+    fun `getIntelligenceTrends sends the filters and decodes the trends`() = runTest {
+        val stub = Stub("""{"period":{"start":"2026-10-01T00:00:00.000Z","end":"2026-11-01T00:00:00.000Z"},"total_signals":40,"trends_by_endpoint":[{"endpoint":"grooming","count":40}],"trends_by_category":[],"trends_by_age_group":[],"trends_by_platform":[],"emerging_threats":[],"geographic_trends":[]}""")
+        val result = stub.client().getIntelligenceTrends(days = 14, endpoint = "grooming", ageGroup = "13_17", platform = "chat")
+        val url = stub.last.url
+        assertEquals(HttpMethod.Get, stub.last.method)
+        assertEquals("/api/v1/intelligence/trends", url.encodedPath)
+        assertEquals("14", url.parameters["days"])
+        assertEquals("grooming", url.parameters["endpoint"])
+        assertEquals("13_17", url.parameters["age_group"])
+        assertEquals("chat", url.parameters["platform"])
+        assertEquals(40, result.totalSignals)
+        assertEquals("2026-10-01T00:00:00.000Z", result.period?.start)
+        assertEquals("grooming", result.trendsByEndpoint.single()["endpoint"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun `getIntelligenceTrends without filters sends no query`() = runTest {
+        val stub = Stub("""{"total_signals":0}""")
+        stub.client().getIntelligenceTrends()
+        assertEquals("", stub.last.url.encodedQuery)
+    }
+
+    @Test
+    fun `emerging threats, weekly digest and risk trends use their routes`() = runTest {
+        val emerging = Stub("""{"period_days":7,"emerging_threats":[{"category":"sextortion","change_pct":80}]}""")
+        val threats = emerging.client().getEmergingThreats(days = 7)
+        assertEquals("/api/v1/intelligence/emerging", emerging.last.url.encodedPath)
+        assertEquals("7", emerging.last.url.parameters["days"])
+        assertEquals(7, threats.periodDays)
+        assertEquals(1, threats.emergingThreats.size)
+
+        val digest = Stub("""{"generated_at":"2026-11-08T00:00:00.000Z","period":{"start":"2026-11-01T00:00:00.000Z","end":"2026-11-08T00:00:00.000Z"},"summary":"Invented summary.","total_signals":12,"top_endpoints":[],"top_categories":[],"emerging_threats":[],"notable_changes":["Invented change"]}""")
+        val weekly = digest.client().getWeeklyDigest()
+        assertEquals("/api/v1/intelligence/weekly-digest", digest.last.url.encodedPath)
+        assertEquals("Invented summary.", weekly.summary)
+        assertEquals(listOf("Invented change"), weekly.notableChanges)
+
+        val risk = Stub("""{"success":true,"trends":{"days":30,"total":5}}""")
+        val trends = risk.client().getRiskTrends(days = 30)
+        assertEquals("/api/v1/safety/risk-trends", risk.last.url.encodedPath)
+        assertEquals("30", risk.last.url.parameters["days"])
+        assertEquals(5, trends.trends["total"]?.jsonPrimitive?.int)
+    }
+
+    // =========================================================================
+    // Batch analysis
+    // =========================================================================
+
+    @Test
+    fun `batchAnalyze sends each item type with its data`() = runTest {
+        val stub = Stub("""{"results":[],"summary":{"total":0,"successful":0,"failed":0,"processingTimeMs":1,"total_credits_used":0}}""")
+        stub.client().batchAnalyze(
+            BatchAnalyzeInput(
+                listOf(
+                    BatchItem.Bullying("b1", "Invented text", AnalysisContext(ageGroup = "13-17")),
+                    BatchItem.Grooming("g1", listOf(GroomingMessage(MessageRole.ADULT, "Invented message")), childAge = 12),
+                    BatchItem.Unsafe("u1", "Invented text"),
+                    BatchItem.Emotions("e1", listOf(EmotionMessage("user", "Invented message"))),
+                    BatchItem.Text("t1", BatchTextType.ROMANCE_SCAM, "Invented text", AnalysisContext(platform = "chat"))
+                ),
+                parallel = false
+            )
+        )
+        assertEquals(HttpMethod.Post, stub.last.method)
+        assertEquals("/api/v1/batch/analyze", stub.last.url.encodedPath)
+        assertEquals(false, stub.lastJson["parallel"]?.jsonPrimitive?.boolean)
+        val items = stub.lastJson["items"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(listOf("bullying", "grooming", "unsafe", "emotions", "romance_scam"), items.map { it["type"]?.jsonPrimitive?.content })
+        assertEquals(listOf("b1", "g1", "u1", "e1", "t1"), items.map { it["id"]?.jsonPrimitive?.content })
+
+        val bullying = items[0]["data"]!!.jsonObject
+        assertEquals("Invented text", bullying["text"]?.jsonPrimitive?.content)
+        assertEquals("13-17", bullying["context"]?.jsonObject?.get("age_group")?.jsonPrimitive?.content)
+        assertEquals("Kotlin SDK", bullying["context"]?.jsonObject?.get("platform")?.jsonPrimitive?.content)
+
+        val grooming = items[1]["data"]!!.jsonObject
+        val message = grooming["messages"]!!.jsonArray.single().jsonObject
+        assertEquals("adult", message["sender_role"]?.jsonPrimitive?.content)
+        assertEquals("Invented message", message["text"]?.jsonPrimitive?.content)
+        assertEquals(12, grooming["context"]?.jsonObject?.get("child_age")?.jsonPrimitive?.int)
+
+        val emotions = items[3]["data"]!!.jsonObject
+        assertEquals("user", emotions["messages"]!!.jsonArray.single().jsonObject["sender"]?.jsonPrimitive?.content)
+
+        val text = items[4]["data"]!!.jsonObject
+        assertEquals("chat - Kotlin SDK", text["context"]?.jsonObject?.get("platform")?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun `batchAnalyze decodes results and typed item results`() = runTest {
+        val stub = Stub("""{"results":[{"id":"b1","type":"bullying","success":true,"result":{"is_bullying":false,"severity":"low","bullying_type":[],"confidence":0.9,"rationale":"Invented.","recommended_action":"none","risk_score":0.1},"credits_used":1},{"id":"x1","type":"future_type","success":false,"error":"Invented failure","error_code":"ANALYSIS_6009"}],"summary":{"total":2,"successful":1,"failed":1,"processingTimeMs":250,"total_credits_used":1}}""")
+        val result = stub.client().batchAnalyze(BatchAnalyzeInput(listOf(BatchItem.Bullying("b1", "Invented text"))))
+        val ok = result.results[0]
+        assertEquals(BatchAnalysisType.BULLYING, ok.type)
+        assertEquals(1, ok.creditsUsed)
+        assertEquals(false, ok.decodeResult(BullyingResult.serializer())?.isBullying)
+        val failed = result.results[1]
+        assertEquals(BatchAnalysisType.UNKNOWN, failed.type)
+        assertEquals("ANALYSIS_6009", failed.errorCode)
+        assertNull(failed.decodeResult(BullyingResult.serializer()))
+        assertEquals(250, result.summary.processingTimeMs)
+        assertEquals(1, result.summary.totalCreditsUsed)
+    }
+
+    @Test
+    fun `batchAnalyze refuses an empty or oversized batch before any request`() = runTest {
+        val stub = Stub("{}")
+        assertTrue(runCatching { stub.client().batchAnalyze(BatchAnalyzeInput(emptyList())) }.exceptionOrNull() is IllegalArgumentException)
+        val tooMany = (1..51).map { BatchItem.Unsafe("u$it", "Invented text") }
+        assertTrue(runCatching { stub.client().batchAnalyze(BatchAnalyzeInput(tooMany)) }.exceptionOrNull() is IllegalArgumentException)
+        assertEquals(0, stub.requests.size)
+    }
+
+    // =========================================================================
+    // Encryption keys
+    // =========================================================================
+
+    private val keyJson = """{"algorithm":"RSA-OAEP-4096","public_key_pem":"-----BEGIN PUBLIC KEY-----\nINVENTED\n-----END PUBLIC KEY-----","key_fingerprint":"ab12","registered_at":"2026-11-01T10:00:00.000Z","rotated_from":"cd34"}"""
+
+    @Test
+    fun `registerEncryptionKey sends the algorithm and key`() = runTest {
+        val stub = Stub(keyJson)
+        val key = stub.client().registerEncryptionKey(
+            RegisterEncryptionKeyInput(CustomerKeyAlgorithm.RSA_OAEP_4096, "-----BEGIN PUBLIC KEY-----\nINVENTED\n-----END PUBLIC KEY-----")
+        )
+        assertEquals(HttpMethod.Post, stub.last.method)
+        assertEquals("/api/v1/account/encryption-key", stub.last.url.encodedPath)
+        assertEquals("RSA-OAEP-4096", stub.lastJson["algorithm"]?.jsonPrimitive?.content)
+        assertTrue(stub.lastJson["public_key_pem"]!!.jsonPrimitive.content.startsWith("-----BEGIN PUBLIC KEY-----"))
+        assertEquals(CustomerKeyAlgorithm.RSA_OAEP_4096, key.algorithm)
+        assertEquals("ab12", key.keyFingerprint)
+        assertEquals("cd34", key.rotatedFrom)
+    }
+
+    @Test
+    fun `getEncryptionKey returns the key, or null when none is registered`() = runTest {
+        val found = Stub(keyJson)
+        assertEquals("ab12", found.client().getEncryptionKey()?.keyFingerprint)
+        assertEquals(HttpMethod.Get, found.last.method)
+        assertEquals("/api/v1/account/encryption-key", found.last.url.encodedPath)
+
+        val missing = Stub("""{"error":{"code":"RESOURCE_NOT_FOUND","message":"No customer encryption key registered"}}""", HttpStatusCode.NotFound)
+        assertNull(missing.client().getEncryptionKey())
+    }
+
+    @Test
+    fun `revokeEncryptionKey uses DELETE`() = runTest {
+        val stub = Stub("""{"ok":true}""")
+        assertTrue(stub.client().revokeEncryptionKey().ok)
+        assertEquals(HttpMethod.Delete, stub.last.method)
+        assertEquals("/api/v1/account/encryption-key", stub.last.url.encodedPath)
+    }
+
+    // =========================================================================
+    // Audit receipts
+    // =========================================================================
+
+    @Test
+    fun `getAuditReceipt decodes the signed receipt`() = runTest {
+        val stub = Stub("""{"payload":{"v":1,"request_id":"req_1","timestamp":"2026-11-01T10:00:00.000Z","endpoint":"/incidents/review","decision":"downgrade","deployer":"f00d","retention_class":"limited-risk","external_ref":"ref_1","thresholds_applied":{"flag":0.5},"moderator_review":{"target_request_id":"req_0","target_incident_id":"inc_1","action":"downgrade","reason_code":"insufficient_severity","moderator_external_id":"mod_7","original":{"risk_category":"bullying","risk_level":"high"},"revised":{"risk_category":"bullying","risk_level":"low"}}},"signature":{"algorithm":"HMAC_SHA256","key_id":"kid_1","signature":"c2ln","signed_at":"2026-11-01T10:00:01.000Z"},"canonical":"{}"}""")
+        val receipt = stub.client().getAuditReceipt("req_1")
+        assertEquals(HttpMethod.Get, stub.last.method)
+        assertEquals("/api/v1/audit/receipts/req_1", stub.last.url.encodedPath)
+        assertEquals(RetentionClass.LIMITED_RISK, receipt.payload.retentionClass)
+        assertEquals("ref_1", receipt.payload.externalRef)
+        assertEquals(0.5, receipt.payload.thresholdsApplied?.get("flag"))
+        assertEquals(ModeratorAction.DOWNGRADE, receipt.payload.moderatorReview?.action)
+        assertEquals(ModeratorReasonCode.INSUFFICIENT_SEVERITY, receipt.payload.moderatorReview?.reasonCode)
+        assertEquals("low", receipt.payload.moderatorReview?.revised?.riskLevel)
+        assertEquals(ReceiptSignatureAlgorithm.HMAC_SHA256, receipt.signature.algorithm)
+        assertEquals("{}", receipt.canonical)
+    }
+
+    @Test
+    fun `receipt enums fall back to UNKNOWN`() {
+        val json = Json { ignoreUnknownKeys = true }
+        val receipt = json.decodeFromString(AuditReceipt.serializer(), """{"payload":{"v":2,"request_id":"r","timestamp":"t","endpoint":"e","decision":"d","deployer":"x","retention_class":"future-class","moderator_review":{"target_request_id":"a","target_incident_id":"b","action":"future_action","reason_code":"future_reason"}},"signature":{"algorithm":"FUTURE_ALG","key_id":"k","signature":"s","signed_at":"t"},"canonical":"{}"}""")
+        assertEquals(RetentionClass.UNKNOWN, receipt.payload.retentionClass)
+        assertEquals(ModeratorAction.UNKNOWN, receipt.payload.moderatorReview?.action)
+        assertEquals(ModeratorReasonCode.UNKNOWN, receipt.payload.moderatorReview?.reasonCode)
+        assertEquals(ReceiptSignatureAlgorithm.UNKNOWN, receipt.signature.algorithm)
+    }
+
+    // =========================================================================
     // Path ids and upload filenames
     // =========================================================================
 
@@ -447,7 +815,11 @@ class ApiContractTest {
         runCatching { client.updateWebhook(id, UpdateWebhookInput(name = "n")) }
         runCatching { client.deleteWebhook(id) }
         runCatching { client.regenerateWebhookSecret(id) }
-        assertEquals(7, stub.requests.size)
+        runCatching { client.getPolicyRule(id) }
+        runCatching { client.updatePolicyRule(id, UpdatePolicyRuleInput(name = "n")) }
+        runCatching { client.deletePolicyRule(id) }
+        runCatching { client.getAuditReceipt(id) }
+        assertEquals(11, stub.requests.size)
         stub.requests.forEach { assertTrue(it.url.encodedPath.endsWith(encoded) || it.url.encodedPath.contains("$encoded/"), it.url.encodedPath) }
     }
 

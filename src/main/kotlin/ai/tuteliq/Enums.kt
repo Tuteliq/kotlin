@@ -323,6 +323,7 @@ internal object VerificationSessionStatusSerializer : WireEnumSerializer<Verific
 /**
  * Moderator action on an incident.
  */
+@Serializable(with = ModeratorActionSerializer::class)
 enum class ModeratorAction(val value: String) {
     CONFIRM("confirm"),
     DOWNGRADE("downgrade"),
@@ -330,12 +331,19 @@ enum class ModeratorAction(val value: String) {
     RECLASSIFY("reclassify"),
     DISMISS("dismiss"),
     RESOLVE("resolve"),
-    REOPEN("reopen")
+    REOPEN("reopen"),
+    /** A value this SDK version does not know yet. */
+    UNKNOWN("unknown")
 }
+
+internal object ModeratorActionSerializer : WireEnumSerializer<ModeratorAction>(
+    "ai.tuteliq.ModeratorAction", ModeratorAction.entries, { it.value }, ModeratorAction.UNKNOWN
+)
 
 /**
  * Reason recorded with a moderator action.
  */
+@Serializable(with = ModeratorReasonCodeSerializer::class)
 enum class ModeratorReasonCode(val value: String) {
     CONFIRMED_ACCURATE("confirmed_accurate"),
     FALSE_POSITIVE("false_positive"),
@@ -344,18 +352,31 @@ enum class ModeratorReasonCode(val value: String) {
     INCORRECT_CATEGORY("incorrect_category"),
     REQUIRES_LAW_ENFORCEMENT("requires_law_enforcement"),
     PARENT_NOTIFIED("parent_notified"),
-    OTHER("other")
+    OTHER("other"),
+    /** A value this SDK version does not know yet. */
+    UNKNOWN("unknown")
 }
 
+internal object ModeratorReasonCodeSerializer : WireEnumSerializer<ModeratorReasonCode>(
+    "ai.tuteliq.ModeratorReasonCode", ModeratorReasonCode.entries, { it.value }, ModeratorReasonCode.UNKNOWN
+)
+
 /**
- * Retention class recorded with a moderator review.
+ * Retention class recorded with a moderator review and on every audit receipt.
  */
+@Serializable(with = RetentionClassSerializer::class)
 enum class RetentionClass(val value: String) {
     BIOMETRIC_HIGH_RISK("biometric-high-risk"),
     SAFETY_HIGH_RISK("safety-high-risk"),
     LIMITED_RISK("limited-risk"),
-    MINIMAL_RISK("minimal-risk")
+    MINIMAL_RISK("minimal-risk"),
+    /** A value this SDK version does not know yet. */
+    UNKNOWN("unknown")
 }
+
+internal object RetentionClassSerializer : WireEnumSerializer<RetentionClass>(
+    "ai.tuteliq.RetentionClass", RetentionClass.entries, { it.value }, RetentionClass.UNKNOWN
+)
 
 /**
  * Time bucket for incident trends.
@@ -398,3 +419,140 @@ enum class RedactMode(val value: String) {
     PROTECTIVE("protective"),
     PRECISE("precise")
 }
+
+// =============================================================================
+// Policy automation rules
+// =============================================================================
+
+/**
+ * Severity used by policy rule conditions and evaluation.
+ */
+@Serializable(with = RuleSeveritySerializer::class)
+enum class RuleSeverity(val value: String) {
+    LOW("low"),
+    MEDIUM("medium"),
+    HIGH("high"),
+    CRITICAL("critical"),
+    /** A value this SDK version does not know yet. */
+    UNKNOWN("unknown")
+}
+
+internal object RuleSeveritySerializer : WireEnumSerializer<RuleSeverity>(
+    "ai.tuteliq.RuleSeverity", RuleSeverity.entries, { it.value }, RuleSeverity.UNKNOWN
+)
+
+/**
+ * Action a policy rule takes when its conditions match.
+ */
+@Serializable(with = RuleActionTypeSerializer::class)
+enum class RuleActionType(val value: String) {
+    BLOCK("block"),
+    FLAG("flag"),
+    ESCALATE("escalate"),
+    NOTIFY("notify"),
+    LOG_ONLY("log_only"),
+    /** A value this SDK version does not know yet. */
+    UNKNOWN("unknown")
+}
+
+internal object RuleActionTypeSerializer : WireEnumSerializer<RuleActionType>(
+    "ai.tuteliq.RuleActionType", RuleActionType.entries, { it.value }, RuleActionType.UNKNOWN
+)
+
+/**
+ * The action that wins a policy evaluation. [ALLOW] when no rule matched.
+ */
+@Serializable(with = PolicyActionSerializer::class)
+enum class PolicyAction(val value: String) {
+    ALLOW("allow"),
+    BLOCK("block"),
+    FLAG("flag"),
+    ESCALATE("escalate"),
+    NOTIFY("notify"),
+    LOG_ONLY("log_only"),
+    /** A value this SDK version does not know yet. */
+    UNKNOWN("unknown")
+}
+
+internal object PolicyActionSerializer : WireEnumSerializer<PolicyAction>(
+    "ai.tuteliq.PolicyAction", PolicyAction.entries, { it.value }, PolicyAction.UNKNOWN
+)
+
+// =============================================================================
+// Batch analysis
+// =============================================================================
+
+/**
+ * Text-based analysis types accepted by batch analysis.
+ */
+enum class BatchTextType(val value: String) {
+    BULLYING("bullying"),
+    UNSAFE("unsafe"),
+    SOCIAL_ENGINEERING("social_engineering"),
+    APP_FRAUD("app_fraud"),
+    ROMANCE_SCAM("romance_scam"),
+    MULE_RECRUITMENT("mule_recruitment"),
+    GAMBLING_HARM("gambling_harm"),
+    COERCIVE_CONTROL("coercive_control"),
+    VULNERABILITY_EXPLOITATION("vulnerability_exploitation"),
+    RADICALISATION("radicalisation")
+}
+
+/**
+ * Analysis type of a batch result item.
+ */
+@Serializable(with = BatchAnalysisTypeSerializer::class)
+enum class BatchAnalysisType(val value: String) {
+    BULLYING("bullying"),
+    GROOMING("grooming"),
+    UNSAFE("unsafe"),
+    EMOTIONS("emotions"),
+    SOCIAL_ENGINEERING("social_engineering"),
+    APP_FRAUD("app_fraud"),
+    ROMANCE_SCAM("romance_scam"),
+    MULE_RECRUITMENT("mule_recruitment"),
+    GAMBLING_HARM("gambling_harm"),
+    COERCIVE_CONTROL("coercive_control"),
+    VULNERABILITY_EXPLOITATION("vulnerability_exploitation"),
+    RADICALISATION("radicalisation"),
+    /** A value this SDK version does not know yet. */
+    UNKNOWN("unknown")
+}
+
+internal object BatchAnalysisTypeSerializer : WireEnumSerializer<BatchAnalysisType>(
+    "ai.tuteliq.BatchAnalysisType", BatchAnalysisType.entries, { it.value }, BatchAnalysisType.UNKNOWN
+)
+
+// =============================================================================
+// Encryption keys and audit receipts
+// =============================================================================
+
+/**
+ * RSA-OAEP key size accepted for customer-managed encryption keys.
+ */
+@Serializable(with = CustomerKeyAlgorithmSerializer::class)
+enum class CustomerKeyAlgorithm(val value: String) {
+    RSA_OAEP_2048("RSA-OAEP-2048"),
+    RSA_OAEP_4096("RSA-OAEP-4096"),
+    /** A value this SDK version does not know yet. */
+    UNKNOWN("unknown")
+}
+
+internal object CustomerKeyAlgorithmSerializer : WireEnumSerializer<CustomerKeyAlgorithm>(
+    "ai.tuteliq.CustomerKeyAlgorithm", CustomerKeyAlgorithm.entries, { it.value }, CustomerKeyAlgorithm.UNKNOWN
+)
+
+/**
+ * Algorithm an audit receipt is signed with.
+ */
+@Serializable(with = ReceiptSignatureAlgorithmSerializer::class)
+enum class ReceiptSignatureAlgorithm(val value: String) {
+    KMS_EC_P256_SHA256("KMS_EC_P256_SHA256"),
+    HMAC_SHA256("HMAC_SHA256"),
+    /** A value this SDK version does not know yet. */
+    UNKNOWN("unknown")
+}
+
+internal object ReceiptSignatureAlgorithmSerializer : WireEnumSerializer<ReceiptSignatureAlgorithm>(
+    "ai.tuteliq.ReceiptSignatureAlgorithm", ReceiptSignatureAlgorithm.entries, { it.value }, ReceiptSignatureAlgorithm.UNKNOWN
+)

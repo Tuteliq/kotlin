@@ -1,7 +1,9 @@
 package ai.tuteliq
 
+import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
@@ -1772,4 +1774,538 @@ data class RedactResult(
     @SerialName("strict_anonymisation") val strictAnonymisation: Boolean = false,
     @SerialName("model_applied") val modelApplied: Boolean? = null,
     @SerialName("credits_used") val creditsUsed: Int? = null
+)
+
+// =============================================================================
+// Policy
+// =============================================================================
+
+/**
+ * Result of getPolicy and setPolicy.
+ *
+ * @property config The policy configuration, with the API's camelCase keys
+ * (for example `bullying.minRiskScoreToFlag`).
+ */
+@Serializable
+data class PolicyResult(
+    val success: Boolean = false,
+    val config: JsonObject? = null,
+    val message: String? = null
+)
+
+// =============================================================================
+// Policy Automation Rules
+// =============================================================================
+
+/**
+ * Conditions that must all match for a rule to fire. Unset fields match anything.
+ *
+ * @property minRiskScore Lowest risk score that matches (0.0-1.0).
+ * @property categories Only match these detected categories.
+ * @property ageGroups Only match these age groups.
+ */
+@Serializable
+data class PolicyRuleConditions(
+    @SerialName("min_risk_score") val minRiskScore: Double? = null,
+    @SerialName("min_severity") val minSeverity: RuleSeverity? = null,
+    val categories: List<String>? = null,
+    @SerialName("age_groups") val ageGroups: List<String>? = null
+)
+
+/**
+ * Action taken when a rule's conditions match.
+ *
+ * @property escalateTo Escalation target, for example a team identifier.
+ * @property notifyChannel Notification channel, for example `slack` or `email`.
+ * @property message Message or reason attached to the action.
+ * @property overrideSeverity Severity to report instead of the detected one.
+ */
+@Serializable
+data class PolicyRuleAction(
+    val type: RuleActionType,
+    @SerialName("escalate_to") val escalateTo: String? = null,
+    @SerialName("notify_channel") val notifyChannel: String? = null,
+    val message: String? = null,
+    @SerialName("override_severity") val overrideSeverity: RuleSeverity? = null
+)
+
+/**
+ * A policy automation rule.
+ *
+ * @property endpoints Detection endpoints the rule applies to, for example `grooming`.
+ * @property priority Evaluation priority, lowest first.
+ */
+@Serializable
+data class PolicyRule(
+    val id: String,
+    val name: String,
+    val enabled: Boolean = true,
+    val endpoints: List<String> = emptyList(),
+    val conditions: PolicyRuleConditions = PolicyRuleConditions(),
+    val action: PolicyRuleAction,
+    val priority: Int = 0,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null
+)
+
+/**
+ * Input for creating a policy rule.
+ *
+ * @property endpoints At least one detection endpoint, for example `grooming`.
+ * @property priority Evaluation priority (0 or more), lowest first.
+ */
+data class CreatePolicyRuleInput(
+    val name: String,
+    val endpoints: List<String>,
+    val conditions: PolicyRuleConditions,
+    val action: PolicyRuleAction,
+    val enabled: Boolean = true,
+    val priority: Int = 0
+)
+
+/**
+ * Input for updating a policy rule. Only the fields you set are sent.
+ */
+data class UpdatePolicyRuleInput(
+    val name: String? = null,
+    val enabled: Boolean? = null,
+    val endpoints: List<String>? = null,
+    val conditions: PolicyRuleConditions? = null,
+    val action: PolicyRuleAction? = null,
+    val priority: Int? = null
+)
+
+/**
+ * Result of listing policy rules, sorted by priority.
+ */
+@Serializable
+data class ListPolicyRulesResult(
+    val success: Boolean = false,
+    val rules: List<PolicyRule> = emptyList()
+)
+
+/**
+ * Result holding one policy rule.
+ */
+@Serializable
+data class PolicyRuleResult(
+    val success: Boolean = false,
+    val rule: PolicyRule
+)
+
+/**
+ * A hypothetical detection result to test your rules against.
+ *
+ * @property endpoint Detection endpoint the result came from, for example `grooming`.
+ * @property riskScore Risk score (0.0-1.0).
+ */
+data class EvaluatePolicyRulesInput(
+    val endpoint: String,
+    val riskScore: Double,
+    val severity: RuleSeverity,
+    val categories: List<String> = emptyList(),
+    val ageGroup: String? = null
+)
+
+/**
+ * A rule that matched during evaluation.
+ */
+@Serializable
+data class MatchedPolicyRule(
+    @SerialName("rule_id") val ruleId: String,
+    @SerialName("rule_name") val ruleName: String? = null,
+    val action: RuleActionType = RuleActionType.UNKNOWN,
+    val priority: Int = 0
+)
+
+/**
+ * Outcome of a policy evaluation.
+ *
+ * @property policyAction The winning action after priority resolution.
+ * @property appliedRule ID of the rule whose action was applied.
+ */
+@Serializable
+data class PolicyEvaluation(
+    @SerialName("rules_evaluated") val rulesEvaluated: Int = 0,
+    @SerialName("rules_matched") val rulesMatched: List<MatchedPolicyRule> = emptyList(),
+    @SerialName("policy_action") val policyAction: PolicyAction = PolicyAction.UNKNOWN,
+    @SerialName("policy_message") val policyMessage: String? = null,
+    @SerialName("applied_rule") val appliedRule: String? = null
+)
+
+/**
+ * Result of evaluating policy rules.
+ */
+@Serializable
+data class EvaluatePolicyRulesResult(
+    val success: Boolean = false,
+    val evaluation: PolicyEvaluation = PolicyEvaluation()
+)
+
+/**
+ * A `{ success, message }` acknowledgement.
+ */
+@Serializable
+data class SuccessMessageResult(
+    val success: Boolean = false,
+    val message: String? = null
+)
+
+// =============================================================================
+// Detection Settings
+// =============================================================================
+
+/**
+ * Context applied to detections when a request does not set one.
+ */
+@Serializable
+data class DetectionDefaultContext(
+    @SerialName("age_group") val ageGroup: String? = null,
+    val platform: String? = null,
+    val country: String? = null
+)
+
+/**
+ * The account's detection settings. Endpoints are names such as `grooming`
+ * (see [Detection.endpoint]).
+ *
+ * @property enabledEndpoints When set, only these endpoints run.
+ * @property disabledEndpoints When set, these endpoints are skipped.
+ * @property defaultConversationType Account default for `context.conversation_type`.
+ * @property defaultFlagProfanity Account default for `flag_profanity` when a request does not set it.
+ * @property defaultFlagRiskTerms Account default for `flag_risk_terms` when a request does not set it.
+ * @property mergeIncidentsByExternalId Whether detections that share an `external_id` join one open incident.
+ * @property availableEndpoints Every endpoint the API supports.
+ */
+@Serializable
+data class DetectionSettings(
+    @SerialName("enabled_endpoints") val enabledEndpoints: List<String>? = null,
+    @SerialName("disabled_endpoints") val disabledEndpoints: List<String>? = null,
+    @SerialName("default_context") val defaultContext: DetectionDefaultContext? = null,
+    @SerialName("default_conversation_type") val defaultConversationType: String? = null,
+    @SerialName("default_flag_profanity") val defaultFlagProfanity: Boolean? = null,
+    @SerialName("default_flag_risk_terms") val defaultFlagRiskTerms: Boolean? = null,
+    @SerialName("merge_incidents_by_external_id") val mergeIncidentsByExternalId: Boolean? = null,
+    @SerialName("available_endpoints") val availableEndpoints: List<String> = emptyList(),
+    @SerialName("updated_at") val updatedAt: String? = null
+)
+
+/**
+ * Input for updating detection settings. Only the fields you set are sent.
+ * [enabledEndpoints] and [disabledEndpoints] cannot both be set.
+ *
+ * @property defaultConversationType Set it from your platform's configuration, never from end-user input.
+ * @property mergeIncidentsByExternalId Turn on only if every `external_id` you send identifies one message.
+ */
+data class UpdateDetectionSettingsInput(
+    val enabledEndpoints: List<String>? = null,
+    val disabledEndpoints: List<String>? = null,
+    val defaultContext: DetectionDefaultContext? = null,
+    val defaultConversationType: String? = null,
+    val defaultFlagProfanity: Boolean? = null,
+    val defaultFlagRiskTerms: Boolean? = null,
+    val mergeIncidentsByExternalId: Boolean? = null
+) {
+    init {
+        require(enabledEndpoints == null || disabledEndpoints == null) {
+            "Set at most one of enabledEndpoints or disabledEndpoints"
+        }
+    }
+}
+
+/**
+ * Result of updating detection settings.
+ */
+@Serializable
+data class UpdateDetectionSettingsResult(
+    val success: Boolean = false,
+    val settings: JsonObject? = null,
+    val message: String? = null
+)
+
+// =============================================================================
+// Threat Intelligence
+// =============================================================================
+
+/**
+ * A start and end time, ISO 8601.
+ */
+@Serializable
+data class IntelligencePeriod(val start: String, val end: String)
+
+/**
+ * Anonymised threat intelligence trends across the Tuteliq network.
+ */
+@Serializable
+data class IntelligenceTrendsResult(
+    val period: IntelligencePeriod? = null,
+    @SerialName("total_signals") val totalSignals: Int = 0,
+    @SerialName("trends_by_endpoint") val trendsByEndpoint: List<JsonObject> = emptyList(),
+    @SerialName("trends_by_category") val trendsByCategory: List<JsonObject> = emptyList(),
+    @SerialName("trends_by_age_group") val trendsByAgeGroup: List<JsonObject> = emptyList(),
+    @SerialName("trends_by_platform") val trendsByPlatform: List<JsonObject> = emptyList(),
+    @SerialName("emerging_threats") val emergingThreats: List<JsonObject> = emptyList(),
+    @SerialName("geographic_trends") val geographicTrends: List<JsonObject> = emptyList()
+)
+
+/**
+ * Threat categories growing fast over a recent window.
+ */
+@Serializable
+data class EmergingThreatsResult(
+    @SerialName("period_days") val periodDays: Int = 0,
+    @SerialName("emerging_threats") val emergingThreats: List<JsonObject> = emptyList()
+)
+
+/**
+ * The weekly threat intelligence digest.
+ *
+ * @property summary A short summary of the week.
+ */
+@Serializable
+data class WeeklyDigestResult(
+    @SerialName("generated_at") val generatedAt: String? = null,
+    val period: IntelligencePeriod? = null,
+    val summary: String = "",
+    @SerialName("total_signals") val totalSignals: Int = 0,
+    @SerialName("top_endpoints") val topEndpoints: List<JsonObject> = emptyList(),
+    @SerialName("top_categories") val topCategories: List<JsonObject> = emptyList(),
+    @SerialName("emerging_threats") val emergingThreats: List<JsonObject> = emptyList(),
+    @SerialName("notable_changes") val notableChanges: List<String> = emptyList()
+)
+
+/**
+ * Anonymised global risk trends.
+ */
+@Serializable
+data class RiskTrendsResult(
+    val success: Boolean = false,
+    val trends: JsonObject = JsonObject(emptyMap())
+)
+
+// =============================================================================
+// Batch Analysis
+// =============================================================================
+
+/**
+ * One item of a batch analysis. [id] addresses the item within the request and
+ * is echoed on its result; it is not your record's external ID.
+ */
+sealed class BatchItem {
+    abstract val id: String
+    internal abstract val type: String
+
+    /** Bullying detection on a text. */
+    data class Bullying(override val id: String, val content: String, val context: AnalysisContext? = null) : BatchItem() {
+        override val type get() = "bullying"
+    }
+
+    /** Grooming detection on a conversation. */
+    data class Grooming(
+        override val id: String,
+        val messages: List<GroomingMessage>,
+        val context: AnalysisContext? = null,
+        val childAge: Int? = null
+    ) : BatchItem() {
+        override val type get() = "grooming"
+    }
+
+    /** Unsafe content detection on a text. */
+    data class Unsafe(override val id: String, val content: String, val context: AnalysisContext? = null) : BatchItem() {
+        override val type get() = "unsafe"
+    }
+
+    /** Emotion analysis of a conversation. */
+    data class Emotions(override val id: String, val messages: List<EmotionMessage>, val context: AnalysisContext? = null) : BatchItem() {
+        override val type get() = "emotions"
+    }
+
+    /** Any text-based type, including the fraud and extended safety detectors. */
+    data class Text(
+        override val id: String,
+        val textType: BatchTextType,
+        val content: String,
+        val context: AnalysisContext? = null
+    ) : BatchItem() {
+        override val type get() = textType.value
+    }
+}
+
+/**
+ * Input for batch analysis.
+ *
+ * @property items Items to analyze (1-50).
+ * @property parallel Whether the server processes items in parallel.
+ */
+data class BatchAnalyzeInput(
+    val items: List<BatchItem>,
+    val parallel: Boolean = true
+)
+
+/**
+ * Result for one batch item.
+ *
+ * @property result The analysis result; its shape depends on [type]. See [decodeResult].
+ * @property error Why the item failed, when [success] is false.
+ * @property errorCode Error code, when [success] is false.
+ */
+@Serializable
+data class BatchResultItem(
+    val id: String,
+    val type: BatchAnalysisType = BatchAnalysisType.UNKNOWN,
+    val success: Boolean = false,
+    val result: JsonObject? = null,
+    val error: String? = null,
+    @SerialName("error_code") val errorCode: String? = null,
+    @SerialName("credits_used") val creditsUsed: Int? = null
+) {
+    /**
+     * Decodes [result] as a typed result, for example `BullyingResult.serializer()`.
+     * Returns null when there is no result.
+     */
+    fun <T> decodeResult(deserializer: DeserializationStrategy<T>): T? =
+        result?.let { batchResultJson.decodeFromJsonElement(deserializer, it) }
+}
+
+private val batchResultJson = Json { ignoreUnknownKeys = true; isLenient = true }
+
+/**
+ * Totals for a batch analysis.
+ */
+@Serializable
+data class BatchSummary(
+    val total: Int = 0,
+    val successful: Int = 0,
+    val failed: Int = 0,
+    val processingTimeMs: Int = 0,
+    @SerialName("total_credits_used") val totalCreditsUsed: Int? = null
+)
+
+/**
+ * Result of batch analysis.
+ */
+@Serializable
+data class BatchAnalyzeResult(
+    val results: List<BatchResultItem> = emptyList(),
+    val summary: BatchSummary = BatchSummary()
+)
+
+// =============================================================================
+// Customer-Managed Encryption Keys
+// =============================================================================
+
+/**
+ * Input for registering an encryption key.
+ *
+ * @property publicKeyPem PEM-encoded SPKI public key (`-----BEGIN PUBLIC KEY-----`).
+ * The private key never leaves your side.
+ */
+data class RegisterEncryptionKeyInput(
+    val algorithm: CustomerKeyAlgorithm,
+    val publicKeyPem: String
+)
+
+/**
+ * A registered encryption key.
+ *
+ * @property keyFingerprint SHA-256 of the key's DER-encoded SPKI, hex. Check it on your side.
+ * @property rotatedFrom The previous key's fingerprint, when this registration replaced one.
+ */
+@Serializable
+data class CustomerEncryptionKey(
+    val algorithm: CustomerKeyAlgorithm = CustomerKeyAlgorithm.UNKNOWN,
+    @SerialName("public_key_pem") val publicKeyPem: String,
+    @SerialName("key_fingerprint") val keyFingerprint: String,
+    @SerialName("registered_at") val registeredAt: String? = null,
+    @SerialName("rotated_from") val rotatedFrom: String? = null
+)
+
+/**
+ * Result of revoking the encryption key.
+ */
+@Serializable
+data class RevokeEncryptionKeyResult(val ok: Boolean = false)
+
+// =============================================================================
+// Audit Receipts (EU AI Act Article 12)
+// =============================================================================
+
+/**
+ * Signature over an audit receipt's canonical payload.
+ *
+ * @property signature Base64 signature bytes.
+ */
+@Serializable
+data class AuditReceiptSignature(
+    val algorithm: ReceiptSignatureAlgorithm = ReceiptSignatureAlgorithm.UNKNOWN,
+    @SerialName("key_id") val keyId: String,
+    val signature: String,
+    @SerialName("signed_at") val signedAt: String
+)
+
+/**
+ * Model identity recorded on a receipt.
+ */
+@Serializable
+data class AuditReceiptModel(
+    val id: String,
+    val version: String? = null,
+    @SerialName("prompt_template_version") val promptTemplateVersion: String? = null
+)
+
+/**
+ * The moderator review a review receipt records.
+ *
+ * @property relayedBy The platform a decision was relayed through; null for a direct decision.
+ */
+@Serializable
+data class AuditReceiptModeratorReview(
+    @SerialName("target_request_id") val targetRequestId: String,
+    @SerialName("target_incident_id") val targetIncidentId: String,
+    val action: ModeratorAction = ModeratorAction.UNKNOWN,
+    @SerialName("reason_code") val reasonCode: ModeratorReasonCode = ModeratorReasonCode.UNKNOWN,
+    @SerialName("moderator_external_id") val moderatorExternalId: String? = null,
+    @SerialName("relayed_by") val relayedBy: String? = null,
+    val original: IncidentClassification? = null,
+    val revised: IncidentClassification? = null
+)
+
+/**
+ * Signed payload of an audit receipt. Inputs are not stored, only their hash.
+ *
+ * @property v Schema version.
+ * @property deployer Fingerprint of the API key that made the request.
+ * @property harmDescriptor Non-identifying description of what was detected.
+ * @property externalRef Your own reference for the detection, echoed back.
+ */
+@Serializable
+data class AuditReceiptPayload(
+    val v: Int,
+    @SerialName("request_id") val requestId: String,
+    val timestamp: String,
+    val endpoint: String,
+    val decision: String,
+    val confidence: Double? = null,
+    val severity: Double? = null,
+    val deployer: String,
+    @SerialName("intended_use") val intendedUse: String? = null,
+    @SerialName("retention_class") val retentionClass: RetentionClass = RetentionClass.UNKNOWN,
+    val model: AuditReceiptModel? = null,
+    @SerialName("thresholds_applied") val thresholdsApplied: Map<String, Double>? = null,
+    @SerialName("harm_descriptor") val harmDescriptor: String? = null,
+    @SerialName("external_ref") val externalRef: String? = null,
+    val biometric: JsonObject? = null,
+    @SerialName("moderator_review") val moderatorReview: AuditReceiptModeratorReview? = null
+)
+
+/**
+ * A signed audit receipt.
+ *
+ * @property canonical The exact JSON the signature was computed over. Use it to verify the signature.
+ */
+@Serializable
+data class AuditReceipt(
+    val payload: AuditReceiptPayload,
+    val signature: AuditReceiptSignature,
+    val canonical: String
 )
