@@ -57,6 +57,10 @@ dependencies {
 - Kotlin 1.9+
 - Java 17+
 
+### R8 / ProGuard
+
+The jar ships its consumer rules (`META-INF/proguard/tuteliq.pro`), which R8 applies on its own: an Android app that minifies needs no extra rules for this SDK.
+
 ---
 
 ## Quick Start
