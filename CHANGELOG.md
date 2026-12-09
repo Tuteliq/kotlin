@@ -5,6 +5,8 @@
 - `ActionPlanResult.generalGuidance`: true when the plan is general guidance for any harm, given because a plan tailored to the situation could not be written.
 - A device-side verification session client in `ai.tuteliq.verification`, with the same operations and wire format as the Swift SDK's: `VerificationSessionClient` (behind the `VerificationSessionApi` interface) fetches the session mode and the liveness and chip challenges, starts Chip Authentication, uploads document sides, chip files, the selfie with its liveness frames, reports progress and submits. It authenticates with the session's device credentials only (`VerificationSessionCredentials.fromSessionUrl`, or `Tuteliq.createVerificationCredentials`), never an API key, and never retries an upload.
 - `LivenessTokenBuilder` builds the liveness token on the server's clock; `CaptureContext` describes the capture; `LivenessCapture.additionalFields` forwards further form fields, never one the request already uses.
+- `LivenessCapture.depth` carries the on-device depth result with the capture, as in the Swift SDK; printing a capture shows only its verdict. Send it as `CaptureContext.FaceCaptureInfo.depth`.
+- `VerificationSessionApi.startLiveness()`, so a capture flow written against the interface gets a `LivenessTokenBuilder` on the server's clock from `VerificationSessionClient`. Other implementations get one on the device's clock unless they override it.
 - Typed `VerificationException`s for the session's failure cases, including `RateLimited` with the server's `Retry-After`.
 - `DocumentCountry`: the countries whose documents the API reads, with `fromIsoCode`.
 - `batchAnalyze` for up to 50 items in one request, with `BatchItem` types and `BatchResultItem.decodeResult` for typed results.

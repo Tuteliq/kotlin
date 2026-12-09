@@ -195,6 +195,48 @@ class VerificationSessionClientTest {
         assertEquals(0L, stub.client().startLiveness().clockOffsetMillis)
     }
 
+    @Test
+    fun `startLiveness through the interface keeps the server's clock`() = runTest {
+        val serverNow = GMTDate(System.currentTimeMillis() + 45_000).toHttpDate()
+        val stub = Stub(headers = mapOf(HttpHeaders.Date to serverNow)) {
+            """{"nonce":"n","signature":"s","expires_at":9999999999999,"challenges":["center"]}"""
+        }
+        val api: VerificationSessionApi = stub.client()
+        val builder = api.startLiveness()
+        assertEquals("n", builder.challenge.nonce)
+        assertTrue(builder.clockOffsetMillis in 43_000L..47_000L, "offset ${builder.clockOffsetMillis}")
+    }
+
+    @Test
+    fun `another implementation starts liveness from its challenge on the device's clock`() = runTest {
+        val challenge = LivenessChallenge("fake", "s", 9999999999999, listOf("center", "blink"))
+        val api = ChallengeOnlyApi(challenge)
+        val before = System.currentTimeMillis()
+        val builder = api.startLiveness()
+        assertEquals(challenge, builder.challenge)
+        assertEquals(0L, builder.clockOffsetMillis)
+        assertTrue(builder.createdAt in before..System.currentTimeMillis())
+    }
+
+    /** Another implementation of the interface, as a capture UI's fake would be: only the challenge works. */
+    private class ChallengeOnlyApi(private val challenge: LivenessChallenge) : VerificationSessionApi {
+        override suspend fun fetchLivenessChallenge() = challenge
+        override suspend fun fetchMode(): SessionModeInfo = error("unused")
+        override suspend fun reportProgress(step: VerificationProgressStep) = error("unused")
+        override suspend fun validateDocument(
+            jpeg: ByteArray, side: DocumentSide, documentType: DocumentType, captureSource: DocumentCaptureSource, context: CaptureContext?
+        ): DocumentValidationResult = error("unused")
+        override suspend fun fetchChipChallenge(): ChipChallenge = error("unused")
+        override suspend fun startChipAuthentication(dg14: ByteArray): ChipAuthenticationCommands = error("unused")
+        override suspend fun validateChip(
+            files: Map<ChipFile, ByteArray>, documentType: DocumentType, activeAuthenticationSignature: ByteArray?,
+            chipAuthenticationResponse: ByteArray?, context: CaptureContext?
+        ): ChipValidationResult? = error("unused")
+        override suspend fun validateSelfie(jpeg: ByteArray, liveness: LivenessCapture?, context: CaptureContext?): SelfieValidationResult =
+            error("unused")
+        override suspend fun submit(submission: SessionSubmission): SessionSubmitResult = error("unused")
+    }
+
     // =========================================================================
     // Document
     // =========================================================================
