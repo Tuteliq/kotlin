@@ -23,6 +23,9 @@
 ### Deprecated
 - `getQuota`: use `getUsageQuota`.
 
+### Fixed
+- `getBreach` and `updateBreachStatus` URL-encode the breach id in the request path, like the other methods.
+
 ## [3.0.0] - 2026-11-17
 
 Versions 2.3.0, 2.4.0 and 2.5.0 were never published to Maven Central; this release includes their changes. It is a major version because a few public types changed (see Breaking changes).
