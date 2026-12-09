@@ -180,6 +180,52 @@ internal object DocumentTypeSerializer : WireEnumSerializer<DocumentType>(
 )
 
 /**
+ * The country a document was issued in: the countries whose documents the API reads.
+ *
+ * A hint for reading the document, never an override: the document's own country wins,
+ * and the hint only fills in where the document names none (most driving licences).
+ * It is the document's country, not where the end user lives.
+ */
+@Serializable(with = DocumentCountrySerializer::class)
+enum class DocumentCountry(val value: String) {
+    // The European Union
+    AUSTRIA("AT"), BELGIUM("BE"), BULGARIA("BG"), CROATIA("HR"), CYPRUS("CY"), CZECHIA("CZ"),
+    DENMARK("DK"), ESTONIA("EE"), FINLAND("FI"), FRANCE("FR"), GERMANY("DE"), GREECE("GR"),
+    HUNGARY("HU"), IRELAND("IE"), ITALY("IT"), LATVIA("LV"), LITHUANIA("LT"), LUXEMBOURG("LU"),
+    MALTA("MT"), NETHERLANDS("NL"), POLAND("PL"), PORTUGAL("PT"), ROMANIA("RO"), SLOVAKIA("SK"),
+    SLOVENIA("SI"), SPAIN("ES"), SWEDEN("SE"),
+    // The rest of Europe
+    UNITED_KINGDOM("GB"), UNITED_STATES("US"), NORWAY("NO"), ICELAND("IS"), SWITZERLAND("CH"),
+    LIECHTENSTEIN("LI"), NORTH_MACEDONIA("MK"),
+    // The Americas
+    CANADA("CA"), MEXICO("MX"), BRAZIL("BR"), ARGENTINA("AR"), CHILE("CL"), COLOMBIA("CO"),
+    PERU("PE"), ECUADOR("EC"), URUGUAY("UY"),
+    // Asia, Oceania and Africa
+    AUSTRALIA("AU"), NEW_ZEALAND("NZ"), JAPAN("JP"), SOUTH_KOREA("KR"), CHINA("CN"), TAIWAN("TW"),
+    INDIA("IN"), THAILAND("TH"), ISRAEL("IL"), TURKEY("TR"), SOUTH_AFRICA("ZA");
+
+    /** The country's name in [locale], for a country picker. */
+    fun displayName(locale: java.util.Locale = java.util.Locale.getDefault()): String =
+        java.util.Locale("", value).getDisplayCountry(locale).ifEmpty { value }
+
+    companion object {
+        /**
+         * The country for an ISO 3166-1 alpha-2 code in any case, such as a locale's region (`"SE"`).
+         * `"UK"` is read as the United Kingdom. Null for a country the API does not read documents from.
+         */
+        fun fromIsoCode(isoCode: String): DocumentCountry? {
+            val code = isoCode.trim().uppercase()
+            val wire = if (code == "UK") "GB" else code
+            return entries.firstOrNull { it.value == wire }
+        }
+    }
+}
+
+internal object DocumentCountrySerializer : WireEnumSerializer<DocumentCountry>(
+    "ai.tuteliq.DocumentCountry", DocumentCountry.entries, { it.value }, null
+)
+
+/**
  * How a passport or ID card chip read counts as document evidence.
  * - [OPTIONAL] (API default): the document photo is required and a chip read adds to it.
  * - [REQUIRED]: the photo and a valid chip read are both required.
