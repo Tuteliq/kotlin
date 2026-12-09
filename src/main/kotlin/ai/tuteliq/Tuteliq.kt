@@ -1,5 +1,6 @@
 package ai.tuteliq
 
+import ai.tuteliq.verification.VerificationSessionCredentials
 import io.ktor.client.*
 import io.ktor.client.call.*
 import io.ktor.client.engine.*
@@ -1020,6 +1021,26 @@ class Tuteliq internal constructor(
         // One attempt only: each session reserves a verification, so a retry after a
         // lost response could create and reserve a second one.
         return performRequest("POST", "/api/v1/verify/session", body)
+    }
+
+    /**
+     * Create a verification session and return the credentials a capture device needs.
+     *
+     * Call this where your API key lives. If that's your backend, create the session there
+     * and pass `session.url` to the app instead; the app then uses
+     * [VerificationSessionCredentials.fromSessionUrl]. Not retried, like [createVerificationSession].
+     *
+     * @param input Session configuration with mode and optional document type.
+     * @return Credentials for a [ai.tuteliq.verification.VerificationSessionClient], pointed at this client's API.
+     */
+    suspend fun createVerificationCredentials(input: CreateVerificationSessionInput): VerificationSessionCredentials {
+        val session = createVerificationSession(input)
+        // The session belongs to the API this client talks to.
+        val origin = baseUrl.trimEnd('/')
+        return VerificationSessionCredentials.fromSessionUrl(
+            session.url,
+            if (origin == VerificationSessionCredentials.DEFAULT_API_BASE_URL) null else origin
+        )
     }
 
     /**

@@ -251,6 +251,53 @@ Past results: `getVerification(id)`, `getAgeVerification(id)` and `getIdentityVe
 
 A status this SDK version does not know decodes to `UNKNOWN` instead of failing.
 
+### Device-side Verification Sessions
+
+To capture on the device yourself (for example in an Android app) instead of the hosted page, drive the session with `VerificationSessionClient` from `ai.tuteliq.verification`. It authenticates with the session's own device credentials, never your API key, and it only uploads what the device captured: every decision is made server-side. It is the same client as the Swift SDK's [`VerificationSessionClient`](https://github.com/Tuteliq/swift).
+
+Create the session on your backend and pass `session.url` to the app (or call `createVerificationCredentials` where the API key lives):
+
+```kotlin
+import ai.tuteliq.*
+import ai.tuteliq.verification.*
+
+val credentials = VerificationSessionCredentials.fromSessionUrl(sessionUrl)  // https links on verify.tuteliq.ai only
+val session = VerificationSessionClient(credentials, documentCountry = DocumentCountry.fromIsoCode("SE"))
+
+val mode = session.fetchMode()            // VerificationCheck.FULL or LIVENESS_ONLY, lang, chipPolicy, autoCapture
+session.reportProgress(VerificationProgressStep.CONNECTED)   // best effort, never throws
+
+// Document: one call per side. When `retained` is true, submit needn't carry the image.
+val front = session.validateDocument(jpeg, DocumentSide.FRONT, DocumentType.NATIONAL_ID, DocumentCaptureSource.CAMERA)
+
+// Chip (optional): files exactly as read, keyed by ChipFile (EF.COM, DG1, DG2, DG11, DG12, DG14, DG15, EF.SOD).
+val chipChallenge = session.fetchChipChallenge()               // for Active Authentication, with DG15
+val commands = session.startChipAuthentication(dg14)           // for Chip Authentication, with DG14
+val chip = session.validateChip(files, DocumentType.PASSPORT, activeAuthenticationSignature = signature)
+// null when the API does not offer chip validation: continue with the photo
+
+// Liveness: run the challenge prompts in order, on the server's clock.
+val token = session.startLiveness()
+while (!token.isComplete) {
+    val prompt = token.nextChallenge!!   // "center", "left", "right", "blink", "smile"
+    // ... wait until token.earliestNextCompletion, show the prompt, detect it ...
+    token.complete(prompt, atMillis = System.currentTimeMillis())
+}
+val liveness = LivenessCapture(token.encoded(), frames, token.challenge.nonce, frameKinds)
+val selfie = session.validateSelfie(selfieJpeg, liveness)   // assessed = true: submit needs no selfie
+
+val result = session.submit(SessionSubmission(documentType = DocumentType.NATIONAL_ID))
+when (result.status) {
+    SessionSubmitStatus.DOCUMENT_REQUIRED -> println("Add a document photo: ${result.reason}")
+    else -> println(result.status)
+}
+session.close()
+```
+
+Every upload accepts an optional `CaptureContext`: which SDK, pipeline, camera and on-device checks produced it, sent as the `capture_context` field. It is self-reported, never decides a result, and carries no image and no facial measurement. `LivenessCapture.additionalFields` forwards further form fields (such as a platform attestation) with `validateSelfie` and `submit`; a name the request already uses is never sent from there, in any letter case.
+
+No request is retried, because each upload changes the session. Failures are typed `VerificationException`s: `SessionNotFound`, `SessionExpired`, `InvalidSessionToken`, `SessionAlreadyCompleted`, `SessionWrongState`, `RateLimited` (with `retryAfterSeconds`), `Server` (with the API `code` and `statusCode`), `Network`, `Timeout` and `InvalidResponse`. Printing the credentials, the client or a capture never shows the session token.
+
 ### Document Analysis
 
 Analyze a PDF, or a single png, jpeg or webp image, page by page:
