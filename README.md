@@ -360,6 +360,100 @@ client.reviewIncident(
 // batchReviewIncidents() applies one review to up to 100 incidents.
 ```
 
+### Batch Analysis
+
+Analyze up to 50 items in one request. A failed item does not fail the batch.
+
+```kotlin
+val batch = client.batchAnalyze(
+    BatchAnalyzeInput(
+        listOf(
+            BatchItem.Bullying("msg-1", "Message to check"),
+            BatchItem.Grooming("conv-1", messages, childAge = 12),
+            BatchItem.Text("msg-2", BatchTextType.ROMANCE_SCAM, "Message to check")
+        )
+    )
+)
+batch.results.forEach { item ->
+    if (item.success && item.type == BatchAnalysisType.BULLYING) {
+        val result = item.decodeResult(BullyingResult.serializer())
+    }
+}
+println("${batch.summary.successful}/${batch.summary.total} succeeded")
+```
+
+### Policy and Automation Rules
+
+```kotlin
+val policy = client.getPolicy()
+client.setPolicy(mapOf("bullying" to mapOf("enabled" to true, "minRiskScoreToFlag" to 0.5)))
+
+val rule = client.createPolicyRule(
+    CreatePolicyRuleInput(
+        name = "Escalate critical grooming",
+        endpoints = listOf("grooming"),
+        conditions = PolicyRuleConditions(minSeverity = RuleSeverity.CRITICAL),
+        action = PolicyRuleAction(RuleActionType.ESCALATE, escalateTo = "safety-team")
+    )
+).rule
+
+// Test your rules against a hypothetical detection, without running one.
+val evaluation = client.evaluatePolicyRules(
+    EvaluatePolicyRulesInput(endpoint = "grooming", riskScore = 0.9, severity = RuleSeverity.CRITICAL)
+).evaluation
+println(evaluation.policyAction)  // ALLOW when no rule matched
+
+client.updatePolicyRule(rule.id, UpdatePolicyRuleInput(enabled = false))
+client.listPolicyRules()
+client.getPolicyRule(rule.id)
+client.deletePolicyRule(rule.id)
+```
+
+### Detection Settings
+
+Choose which detection endpoints run for your account and the defaults applied when a request does not set them.
+
+```kotlin
+val settings = client.getDetectionSettings()
+println(settings.availableEndpoints)
+
+client.updateDetectionSettings(
+    UpdateDetectionSettingsInput(
+        disabledEndpoints = listOf("gambling-harm"),
+        defaultContext = DetectionDefaultContext(ageGroup = "13-17", country = "SE")
+    )
+)
+client.resetDetectionSettings()  // every endpoint enabled again
+```
+
+`enabledEndpoints` and `disabledEndpoints` cannot both be set.
+
+### Threat Intelligence
+
+Anonymised trends across the Tuteliq network, on plans that include threat intelligence.
+
+```kotlin
+val trends = client.getIntelligenceTrends(days = 30, endpoint = "grooming")
+val emerging = client.getEmergingThreats(days = 7)
+val digest = client.getWeeklyDigest()
+println(digest.summary)
+val risk = client.getRiskTrends(days = 30)
+```
+
+### Encryption Keys and Audit Receipts
+
+Register an RSA public key so new incident records are encrypted for your private key only, and fetch the signed audit receipt of a past request.
+
+```kotlin
+client.registerEncryptionKey(RegisterEncryptionKeyInput(CustomerKeyAlgorithm.RSA_OAEP_4096, publicKeyPem))
+val key = client.getEncryptionKey()  // null when none is registered
+client.revokeEncryptionKey()
+
+val receipt = client.getAuditReceipt(client.lastRequestId!!)
+println(receipt.payload.decision)
+println(receipt.signature.algorithm)
+```
+
 ### Privacy Redaction
 
 Remove personal data from a text, or from a whole conversation with consistent placeholders. Nothing is stored.
@@ -452,7 +546,7 @@ println(result.metadata)    // {"user_id": "usr_abc", ...}
 
 ## Usage Tracking
 
-`getUsageSummary()` returns today's request counts and quota, `getQuota()` the rate limit state, and `getUsageHistory()`, `getUsageByTool()` and `getUsageMonthly()` longer views.
+`getUsageSummary()` returns today's request counts and quota, `getUsageQuota()` the rate limit state, and `getUsageHistory()`, `getUsageByTool()` and `getUsageMonthly()` longer views.
 
 ```kotlin
 val result = client.detectBullying("test")

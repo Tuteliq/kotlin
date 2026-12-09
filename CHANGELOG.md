@@ -7,6 +7,21 @@
 - `LivenessTokenBuilder` builds the liveness token on the server's clock; `CaptureContext` describes the capture; `LivenessCapture.additionalFields` forwards further form fields, never one the request already uses.
 - Typed `VerificationException`s for the session's failure cases, including `RateLimited` with the server's `Retry-After`.
 - `DocumentCountry`: the countries whose documents the API reads, with `fromIsoCode`.
+- `batchAnalyze` for up to 50 items in one request, with `BatchItem` types and `BatchResultItem.decodeResult` for typed results.
+- Policy: `getPolicy`, `setPolicy`.
+- Policy automation rules: `listPolicyRules`, `createPolicyRule`, `getPolicyRule`, `updatePolicyRule`, `deletePolicyRule`, `evaluatePolicyRules`.
+- Detection settings: `getDetectionSettings`, `updateDetectionSettings`, `resetDetectionSettings`, including `defaultConversationType` and `mergeIncidentsByExternalId`.
+- Threat intelligence: `getIntelligenceTrends`, `getEmergingThreats`, `getWeeklyDigest`, `getRiskTrends`.
+- Customer-managed encryption keys: `registerEncryptionKey`, `getEncryptionKey`, `revokeEncryptionKey`.
+- `getAuditReceipt` for the signed audit receipt of a past request.
+- `getUsageQuota`, the name the other SDKs use for the quota call.
+- Enums `RuleSeverity`, `RuleActionType`, `PolicyAction`, `BatchTextType`, `BatchAnalysisType`, `CustomerKeyAlgorithm` and `ReceiptSignatureAlgorithm`. Those the API returns decode a value this version does not know to `UNKNOWN`.
+
+### Changed
+- `ModeratorAction`, `ModeratorReasonCode` and `RetentionClass` gain `UNKNOWN`, so audit receipts decode values a later API adds. An exhaustive `when` over them needs an `else` branch.
+
+### Deprecated
+- `getQuota`: use `getUsageQuota`.
 
 ## [3.0.0] - 2026-11-17
 

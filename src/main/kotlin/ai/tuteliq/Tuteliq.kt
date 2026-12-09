@@ -439,6 +439,297 @@ class Tuteliq internal constructor(
     }
 
     // =========================================================================
+    // Policy
+    // =========================================================================
+
+    /**
+     * Get the current policy configuration.
+     *
+     * @return PolicyResult with the active configuration.
+     */
+    suspend fun getPolicy(): PolicyResult {
+        return request("GET", "/api/v1/policy")
+    }
+
+    /**
+     * Replace the policy configuration. Keys use the API's camelCase names:
+     * ```kotlin
+     * client.setPolicy(mapOf("bullying" to mapOf("enabled" to true, "minRiskScoreToFlag" to 0.5)))
+     * ```
+     *
+     * @param config The new policy configuration.
+     * @return PolicyResult with the updated configuration.
+     */
+    suspend fun setPolicy(config: Map<String, Any?>): PolicyResult {
+        return requestWithMethod("PUT", "/api/v1/policy", buildJsonObject { put("config", mapToJsonObject(config)) })
+    }
+
+    // =========================================================================
+    // Policy Automation Rules
+    // =========================================================================
+
+    /**
+     * List the account's policy automation rules, sorted by priority.
+     */
+    suspend fun listPolicyRules(): ListPolicyRulesResult {
+        return request("GET", "/api/v1/policy/automation")
+    }
+
+    /**
+     * Create a policy automation rule. When a detection matches the rule's
+     * conditions, its action is applied automatically.
+     *
+     * ```kotlin
+     * val rule = client.createPolicyRule(CreatePolicyRuleInput(
+     *     name = "Escalate critical grooming",
+     *     endpoints = listOf("grooming"),
+     *     conditions = PolicyRuleConditions(minSeverity = RuleSeverity.CRITICAL),
+     *     action = PolicyRuleAction(RuleActionType.ESCALATE, escalateTo = "safety-team")
+     * ))
+     * ```
+     */
+    suspend fun createPolicyRule(input: CreatePolicyRuleInput): PolicyRuleResult {
+        val body = buildJsonObject {
+            put("name", input.name)
+            put("enabled", input.enabled)
+            putJsonArray("endpoints") { input.endpoints.forEach { add(it) } }
+            put("conditions", conditionsJson(input.conditions))
+            put("action", ruleActionJson(input.action))
+            put("priority", input.priority)
+        }
+        return request("/api/v1/policy/automation", body)
+    }
+
+    /**
+     * Get one policy automation rule.
+     */
+    suspend fun getPolicyRule(ruleId: String): PolicyRuleResult {
+        return request("GET", "/api/v1/policy/automation/${ruleId.encodeURLPathPart()}")
+    }
+
+    /**
+     * Update a policy automation rule. Only the fields you set are sent.
+     */
+    suspend fun updatePolicyRule(ruleId: String, input: UpdatePolicyRuleInput): PolicyRuleResult {
+        val body = buildJsonObject {
+            input.name?.let { put("name", it) }
+            input.enabled?.let { put("enabled", it) }
+            input.endpoints?.let { putJsonArray("endpoints") { it.forEach { e -> add(e) } } }
+            input.conditions?.let { put("conditions", conditionsJson(it)) }
+            input.action?.let { put("action", ruleActionJson(it)) }
+            input.priority?.let { put("priority", it) }
+        }
+        return requestWithMethod("PUT", "/api/v1/policy/automation/${ruleId.encodeURLPathPart()}", body)
+    }
+
+    /**
+     * Delete a policy automation rule.
+     */
+    suspend fun deletePolicyRule(ruleId: String): SuccessMessageResult {
+        return request("DELETE", "/api/v1/policy/automation/${ruleId.encodeURLPathPart()}")
+    }
+
+    /**
+     * Test your rules against a hypothetical detection result, without running a detection.
+     *
+     * @return EvaluatePolicyRulesResult with the matched rules and the winning action.
+     */
+    suspend fun evaluatePolicyRules(input: EvaluatePolicyRulesInput): EvaluatePolicyRulesResult {
+        val body = buildJsonObject {
+            put("endpoint", input.endpoint)
+            put("risk_score", input.riskScore)
+            put("severity", input.severity.value)
+            putJsonArray("categories") { input.categories.forEach { add(it) } }
+            input.ageGroup?.let { put("age_group", it) }
+        }
+        return request("/api/v1/policy/automation/evaluate", body)
+    }
+
+    private fun conditionsJson(conditions: PolicyRuleConditions): JsonObject = buildJsonObject {
+        conditions.minRiskScore?.let { put("min_risk_score", it) }
+        conditions.minSeverity?.let { put("min_severity", it.value) }
+        conditions.categories?.let { putJsonArray("categories") { it.forEach { c -> add(c) } } }
+        conditions.ageGroups?.let { putJsonArray("age_groups") { it.forEach { g -> add(g) } } }
+    }
+
+    private fun ruleActionJson(action: PolicyRuleAction): JsonObject = buildJsonObject {
+        put("type", action.type.value)
+        action.escalateTo?.let { put("escalate_to", it) }
+        action.notifyChannel?.let { put("notify_channel", it) }
+        action.message?.let { put("message", it) }
+        action.overrideSeverity?.let { put("override_severity", it.value) }
+    }
+
+    // =========================================================================
+    // Detection Settings
+    // =========================================================================
+
+    /**
+     * Get the account's detection settings: which endpoints run, the default
+     * context and the account defaults applied when a request does not set them.
+     */
+    suspend fun getDetectionSettings(): DetectionSettings {
+        return request("GET", "/api/v1/settings/detection")
+    }
+
+    /**
+     * Update the account's detection settings. Changes apply to every request from then on.
+     */
+    suspend fun updateDetectionSettings(input: UpdateDetectionSettingsInput): UpdateDetectionSettingsResult {
+        val body = buildJsonObject {
+            input.enabledEndpoints?.let { putJsonArray("enabled_endpoints") { it.forEach { e -> add(e) } } }
+            input.disabledEndpoints?.let { putJsonArray("disabled_endpoints") { it.forEach { e -> add(e) } } }
+            input.defaultContext?.let { ctx ->
+                putJsonObject("default_context") {
+                    ctx.ageGroup?.let { put("age_group", it) }
+                    ctx.platform?.let { put("platform", it) }
+                    ctx.country?.let { put("country", it) }
+                }
+            }
+            input.defaultConversationType?.let { put("default_conversation_type", it) }
+            input.defaultFlagProfanity?.let { put("default_flag_profanity", it) }
+            input.defaultFlagRiskTerms?.let { put("default_flag_risk_terms", it) }
+            input.mergeIncidentsByExternalId?.let { put("merge_incidents_by_external_id", it) }
+        }
+        return requestWithMethod("PUT", "/api/v1/settings/detection", body)
+    }
+
+    /**
+     * Reset detection settings to their defaults, with every endpoint enabled.
+     */
+    suspend fun resetDetectionSettings(): SuccessMessageResult {
+        return request("DELETE", "/api/v1/settings/detection")
+    }
+
+    // =========================================================================
+    // Threat Intelligence
+    // =========================================================================
+
+    /**
+     * Anonymised threat intelligence trends across the Tuteliq network.
+     * Requires a plan that includes threat intelligence.
+     *
+     * @param days Window size in days (API default 30, max 90).
+     * @param endpoint Only this detection endpoint, for example `grooming`.
+     * @param ageGroup Only this age group, for example `13_17`.
+     * @param platform Only this platform.
+     */
+    suspend fun getIntelligenceTrends(
+        days: Int? = null,
+        endpoint: String? = null,
+        ageGroup: String? = null,
+        platform: String? = null
+    ): IntelligenceTrendsResult {
+        val q = query("days" to days, "endpoint" to endpoint, "age_group" to ageGroup, "platform" to platform)
+        return request("GET", "/api/v1/intelligence/trends$q")
+    }
+
+    /**
+     * Threat categories growing fast over a recent window. Requires a plan that includes threat intelligence.
+     *
+     * @param days Window size in days (API default 7, max 90).
+     */
+    suspend fun getEmergingThreats(days: Int? = null): EmergingThreatsResult {
+        return request("GET", "/api/v1/intelligence/emerging${query("days" to days)}")
+    }
+
+    /**
+     * The weekly threat intelligence digest. Requires a plan that includes threat intelligence.
+     */
+    suspend fun getWeeklyDigest(): WeeklyDigestResult {
+        return request("GET", "/api/v1/intelligence/weekly-digest")
+    }
+
+    /**
+     * Anonymised global risk trends. Requires a plan that includes threat intelligence.
+     *
+     * @param days Window size in days, 1-90 (API default 30).
+     */
+    suspend fun getRiskTrends(days: Int? = null): RiskTrendsResult {
+        return request("GET", "/api/v1/safety/risk-trends${query("days" to days)}")
+    }
+
+    // =========================================================================
+    // Batch Analysis
+    // =========================================================================
+
+    /**
+     * Analyze up to 50 items in one request. Each item is analyzed on its own; a
+     * failed item does not fail the batch.
+     *
+     * ```kotlin
+     * val batch = client.batchAnalyze(BatchAnalyzeInput(listOf(
+     *     BatchItem.Bullying("msg-1", "Some text"),
+     *     BatchItem.Text("msg-2", BatchTextType.ROMANCE_SCAM, "Some other text")
+     * )))
+     * val bullying = batch.results.first().decodeResult(BullyingResult.serializer())
+     * ```
+     *
+     * @param input BatchAnalyzeInput with 1-50 items.
+     * @return BatchAnalyzeResult with a result per item and a summary.
+     */
+    suspend fun batchAnalyze(input: BatchAnalyzeInput): BatchAnalyzeResult {
+        require(input.items.isNotEmpty()) { "items must not be empty" }
+        require(input.items.size <= 50) { "At most 50 items per batch" }
+        val body = buildJsonObject {
+            putJsonArray("items") { input.items.forEach { add(batchItemJson(it)) } }
+            put("parallel", input.parallel)
+        }
+        return request("/api/v1/batch/analyze", body)
+    }
+
+    private fun batchItemJson(item: BatchItem): JsonObject = buildJsonObject {
+        put("id", item.id)
+        put("type", item.type)
+        putJsonObject("data") {
+            when (item) {
+                is BatchItem.Bullying -> {
+                    put("text", item.content)
+                    put("context", batchContextJson(item.context))
+                }
+                is BatchItem.Unsafe -> {
+                    put("text", item.content)
+                    put("context", batchContextJson(item.context))
+                }
+                is BatchItem.Text -> {
+                    put("text", item.content)
+                    put("context", batchContextJson(item.context))
+                }
+                is BatchItem.Grooming -> {
+                    putJsonArray("messages") {
+                        item.messages.forEach { msg ->
+                            addJsonObject {
+                                put("sender_role", msg.role.name.lowercase())
+                                put("text", msg.content)
+                            }
+                        }
+                    }
+                    put("context", batchContextJson(item.context, item.childAge))
+                }
+                is BatchItem.Emotions -> {
+                    putJsonArray("messages") {
+                        item.messages.forEach { msg ->
+                            addJsonObject {
+                                put("sender", msg.sender)
+                                put("text", msg.content)
+                            }
+                        }
+                    }
+                    put("context", batchContextJson(item.context))
+                }
+            }
+        }
+    }
+
+    private fun batchContextJson(context: AnalysisContext?, childAge: Int? = null): JsonObject = buildJsonObject {
+        context?.language?.let { put("language", it) }
+        context?.ageGroup?.let { put("age_group", it) }
+        context?.relationship?.let { put("relationship", it) }
+        put("platform", resolvePlatform(context?.platform))
+        childAge?.let { put("child_age", it) }
+    }
+
+    // =========================================================================
     // Account Management (GDPR)
     // =========================================================================
 
@@ -503,6 +794,57 @@ class Tuteliq internal constructor(
         if (limit != null) params.add("limit=$limit")
         val query = if (params.isNotEmpty()) "?${params.joinToString("&")}" else ""
         return request("GET", "/api/v1/account/audit-logs$query")
+    }
+
+    // =========================================================================
+    // Customer-Managed Encryption Keys
+    // =========================================================================
+
+    /**
+     * Register, or rotate, the RSA public key used to encrypt your incident records.
+     * New incidents are encrypted so that only the matching private key can read them;
+     * Tuteliq cannot recover them if you lose it.
+     */
+    suspend fun registerEncryptionKey(input: RegisterEncryptionKeyInput): CustomerEncryptionKey {
+        val body = buildJsonObject {
+            put("algorithm", input.algorithm.value)
+            put("public_key_pem", input.publicKeyPem)
+        }
+        return request("/api/v1/account/encryption-key", body)
+    }
+
+    /**
+     * The registered public key, or null when none is registered (incidents then
+     * use server-side encryption).
+     */
+    suspend fun getEncryptionKey(): CustomerEncryptionKey? {
+        return try {
+            request("GET", "/api/v1/account/encryption-key")
+        } catch (e: NotFoundException) {
+            null
+        }
+    }
+
+    /**
+     * Revoke the registered public key. New incidents fall back to server-side
+     * encryption; existing ones stay readable only with the previous private key.
+     */
+    suspend fun revokeEncryptionKey(): RevokeEncryptionKeyResult {
+        return request("DELETE", "/api/v1/account/encryption-key")
+    }
+
+    // =========================================================================
+    // Audit Receipts (EU AI Act Article 12)
+    // =========================================================================
+
+    /**
+     * Get the signed audit receipt for a past request. Only the API key that made
+     * the request can get it; any other gets a not found error.
+     *
+     * @param requestId The request ID, for example [lastRequestId].
+     */
+    suspend fun getAuditReceipt(requestId: String): AuditReceipt {
+        return request("GET", "/api/v1/audit/receipts/${requestId.encodeURLPathPart()}")
     }
 
     // =========================================================================
@@ -1407,9 +1749,15 @@ class Tuteliq internal constructor(
      *
      * @return UsageQuotaResult with limits, current counts and what remains.
      */
-    suspend fun getQuota(): UsageQuotaResult {
+    suspend fun getUsageQuota(): UsageQuotaResult {
         return request("GET", "/api/v1/usage/quota")
     }
+
+    /**
+     * Get the rate limit and quota state for this API key.
+     */
+    @Deprecated("Renamed to getUsageQuota, like the other usage calls.", ReplaceWith("getUsageQuota()"))
+    suspend fun getQuota(): UsageQuotaResult = getUsageQuota()
 
     // =========================================================================
     // Private Methods
