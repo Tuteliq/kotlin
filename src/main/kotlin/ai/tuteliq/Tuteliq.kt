@@ -1357,6 +1357,7 @@ class Tuteliq internal constructor(
         val body = buildJsonObject {
             put("mode", input.mode.name.lowercase())
             input.documentType?.let { put("document_type", it.value) }
+            input.documentCountry?.let { put("document_country", it.value) }
             input.chipPolicy?.let { put("chip_policy", it.value) }
             input.autoCapture?.let { put("auto_capture", it) }
         }

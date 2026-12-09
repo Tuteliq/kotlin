@@ -219,6 +219,20 @@ class ApiContractTest {
     }
 
     @Test
+    fun `createVerificationSession sends the document country only when set`() = runTest {
+        val response = """{"session_id":"sess_1","mobile_url":"https://verify.example/age/?session=sess_1","expires_at":1763380900000,"mode":"age"}"""
+        val withCountry = Stub(response)
+        withCountry.client().createVerificationSession(
+            CreateVerificationSessionInput(VerificationMode.AGE, DocumentType.DRIVERS_LICENSE, documentCountry = DocumentCountry.SWEDEN)
+        )
+        assertEquals("SE", withCountry.lastJson["document_country"]?.jsonPrimitive?.content)
+
+        val without = Stub(response)
+        without.client().createVerificationSession(CreateVerificationSessionInput(VerificationMode.AGE))
+        assertFalse("document_country" in without.lastJson)
+    }
+
+    @Test
     fun `createVerificationSession is not retried`() = runTest {
         val stub = Stub("""{"error":{"message":"Internal error"}}""", HttpStatusCode.InternalServerError)
         val client = Tuteliq("test-api-key-12345", 5_000L, 3, 1L, "https://api.test", stub.engine)

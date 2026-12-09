@@ -17,6 +17,8 @@
 - `getUsageQuota`, the name the other SDKs use for the quota call.
 - Enums `RuleSeverity`, `RuleActionType`, `PolicyAction`, `BatchTextType`, `BatchAnalysisType`, `CustomerKeyAlgorithm` and `ReceiptSignatureAlgorithm`. Those the API returns decode a value this version does not know to `UNKNOWN`.
 
+- `CreateVerificationSessionInput.documentCountry`: the country the document is from, sent as `document_country`, for documents that name no country.
+
 ### Changed
 - `ModeratorAction`, `ModeratorReasonCode` and `RetentionClass` gain `UNKNOWN`, so audit receipts decode values a later API adds. An exhaustive `when` over them needs an `else` branch.
 
