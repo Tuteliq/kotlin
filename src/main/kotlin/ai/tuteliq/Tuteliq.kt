@@ -885,7 +885,7 @@ class Tuteliq internal constructor(
      * Get a single breach by ID.
      */
     suspend fun getBreach(id: String): BreachResult {
-        return request("GET", "/api/v1/admin/breach/$id")
+        return request("GET", "/api/v1/admin/breach/${id.encodeURLPathPart()}")
     }
 
     /**
@@ -897,7 +897,7 @@ class Tuteliq internal constructor(
             input.notificationStatus?.let { put("notification_status", it.name.lowercase()) }
             input.notes?.let { put("notes", it) }
         }
-        return requestWithMethod("PATCH", "/api/v1/admin/breach/$id", body)
+        return requestWithMethod("PATCH", "/api/v1/admin/breach/${id.encodeURLPathPart()}", body)
     }
 
     // =========================================================================

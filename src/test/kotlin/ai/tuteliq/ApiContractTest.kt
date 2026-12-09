@@ -819,7 +819,9 @@ class ApiContractTest {
         runCatching { client.updatePolicyRule(id, UpdatePolicyRuleInput(name = "n")) }
         runCatching { client.deletePolicyRule(id) }
         runCatching { client.getAuditReceipt(id) }
-        assertEquals(11, stub.requests.size)
+        runCatching { client.getBreach(id) }
+        runCatching { client.updateBreachStatus(id, UpdateBreachInput(BreachStatus.CONTAINED)) }
+        assertEquals(13, stub.requests.size)
         stub.requests.forEach { assertTrue(it.url.encodedPath.endsWith(encoded) || it.url.encodedPath.contains("$encoded/"), it.url.encodedPath) }
     }
 
