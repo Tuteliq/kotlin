@@ -909,12 +909,15 @@ data class UsageMonthlyResult(
  * @property chipPolicy How a passport or ID card chip read counts as document evidence. API default: [ChipPolicy.OPTIONAL].
  * @property autoCapture Whether the hosted page takes the document photo itself once the document is
  * framed, steady and sharp. API default: true. With false, the user taps Capture.
+ * @property documentCountry The country the document is from, when the app knows it: helps read a document
+ * that names no country, such as most driving licences. Applies to every upload in the session.
  */
 data class CreateVerificationSessionInput(
     val mode: VerificationMode,
     val documentType: DocumentType? = null,
     val chipPolicy: ChipPolicy? = null,
-    val autoCapture: Boolean? = null
+    val autoCapture: Boolean? = null,
+    val documentCountry: DocumentCountry? = null
 )
 
 /**
