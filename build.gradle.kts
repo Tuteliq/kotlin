@@ -40,8 +40,18 @@ kotlin {
     jvmToolchain(17)
 }
 
+// Consumer R8 rules: META-INF/proguard for every R8 version, META-INF/com.android.tools/r8 for those that prefer it.
+tasks.processResources {
+    from("src/main/r8") { into("META-INF/proguard") }
+    from("src/main/r8") { into("META-INF/com.android.tools/r8") }
+}
+
 tasks.test {
     useJUnitPlatform()
+    // ConsumerRulesTest reads the built jar.
+    val jar = tasks.jar.flatMap { it.archiveFile }
+    inputs.file(jar)
+    jvmArgumentProviders += CommandLineArgumentProvider { listOf("-Dtuteliq.jar=${jar.get().asFile.absolutePath}") }
 }
 
 java {

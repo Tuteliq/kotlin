@@ -26,6 +26,7 @@
 - `getQuota`: use `getUsageQuota`.
 
 ### Fixed
+- The jar ships consumer R8 rules, so an Android app that minifies no longer fails on JVM-only classes the networking stack references (`java.lang.management`, `org.slf4j.impl.StaticLoggerBinder`).
 - `getBreach` and `updateBreachStatus` URL-encode the breach id in the request path, like the other methods.
 
 ## [3.0.0] - 2026-11-17
