@@ -140,6 +140,8 @@ enum class VerificationProgressStep(val value: String) {
     DOCUMENT_CHIP("document_chip"),
     /** No chip was found where the session requires one: the user stopped here. */
     CHIP_NOT_FOUND("chip_not_found"),
+    /** The chip check could not complete on the device's side (offline, a dropped connection). */
+    CHIP_CHECK_FAILED("chip_check_failed"),
     LIVENESS("liveness"),
     LIVENESS_DONE("liveness_done"),
     SELFIE("selfie"),

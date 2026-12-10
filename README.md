@@ -275,6 +275,9 @@ val chipChallenge = session.fetchChipChallenge()               // for Active Aut
 val commands = session.startChipAuthentication(dg14)           // for Chip Authentication, with DG14
 val chip = session.validateChip(files, DocumentType.PASSPORT, activeAuthenticationSignature = signature)
 // null when the API does not offer chip validation: continue with the photo
+// Where the user stops at a required chip, say why, so your backend sees it in step_progress:
+// session.reportProgress(VerificationProgressStep.CHIP_NOT_FOUND)      // no chip found on the document
+// session.reportProgress(VerificationProgressStep.CHIP_CHECK_FAILED)   // the check could not complete (offline, a dropped connection)
 
 // Liveness: run the challenge prompts in order, on the server's clock.
 val token = session.startLiveness()
