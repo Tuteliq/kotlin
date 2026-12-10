@@ -127,6 +127,26 @@ class LivenessAndCaptureTest {
         assertEquals(listOf(LivenessFrameKind.CENTER, LivenessFrameKind.TURN_LEFT), capture.labeledFrames.map { it.first })
     }
 
+    @Test
+    fun `the capture carries the depth result and prints only its verdict`() {
+        val depth = LivenessDepthEvidence("tof", LivenessDepthEvidence.Verdict.FLAT, 10, 9, 0.123, 0.456, 0.789)
+        val capture = LivenessCapture("{}", listOf("A".toByteArray()), "n", depth = depth)
+        assertEquals(depth, capture.depth)
+        val printed = capture.toString()
+        assertTrue(printed.contains("depth=flat"), printed)
+        for (detail in listOf("tof", "0.123", "0.456", "0.789")) assertFalse(printed.contains(detail), printed)
+        assertNull(LivenessCapture("{}", emptyList(), "n").depth)
+        assertTrue(LivenessCapture("{}", emptyList(), "n").toString().contains("depth=none"))
+    }
+
+    @Test
+    fun `the depth result is optional and keeps positional arguments`() {
+        val capture = LivenessCapture("{}", listOf("A".toByteArray()), "n", listOf(LivenessFrameKind.CENTER), mapOf("k" to "v"))
+        assertEquals(listOf(LivenessFrameKind.CENTER), capture.frameKinds)
+        assertEquals(mapOf("k" to "v"), capture.additionalFields)
+        assertNull(capture.depth)
+    }
+
     // =========================================================================
     // Capture context
     // =========================================================================

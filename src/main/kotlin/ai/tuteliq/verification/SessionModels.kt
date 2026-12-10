@@ -199,13 +199,17 @@ enum class LivenessFrameKind(val value: String) {
  * @property additionalFields Further form fields, forwarded as they are with `validateSelfie` and
  * `submit`, such as a platform attestation. A name the request already uses (`liveness_token`,
  * `selfie`, ..., in any letter case) is never sent from here.
+ * @property depth What the depth sensor measured during the challenge, when the device has one.
+ * Carried with the capture, not sent from here: send it as [CaptureContext.FaceCaptureInfo.depth].
+ * [toString] shows only its verdict.
  */
 class LivenessCapture(
     val token: String,
     val frames: List<ByteArray>,
     val nonce: String,
     frameKinds: List<LivenessFrameKind> = emptyList(),
-    val additionalFields: Map<String, String> = emptyMap()
+    val additionalFields: Map<String, String> = emptyMap(),
+    val depth: LivenessDepthEvidence? = null
 ) {
     val frameKinds: List<LivenessFrameKind> = if (frameKinds.size == frames.size) frameKinds else emptyList()
 
@@ -215,7 +219,7 @@ class LivenessCapture(
 
     override fun toString(): String =
         "LivenessCapture(nonce=$nonce, frames=${frames.size}, frameKinds=${frameKinds.map { it.value }}, " +
-            "additionalFields=${additionalFields.keys.sorted()}, token=<redacted>)"
+            "depth=${depth?.verdict?.name?.lowercase() ?: "none"}, additionalFields=${additionalFields.keys.sorted()}, token=<redacted>)"
 }
 
 /**

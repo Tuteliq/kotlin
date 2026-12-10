@@ -127,7 +127,7 @@ class VerificationSessionClient internal constructor(
      * clock: the offset is read from the response's `Date` header, so a device clock a few
      * seconds out does not fail the user. Start the first prompt after this returns.
      */
-    suspend fun startLiveness(): LivenessTokenBuilder {
+    override suspend fun startLiveness(): LivenessTokenBuilder {
         val sent = System.currentTimeMillis()
         val answer = execute(HttpMethod.Get, LIVENESS_CHALLENGE_PATH)
         val received = System.currentTimeMillis()

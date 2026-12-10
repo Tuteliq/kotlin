@@ -287,7 +287,7 @@ while (!token.isComplete) {
     // ... wait until token.earliestNextCompletion, show the prompt, detect it ...
     token.complete(prompt, atMillis = System.currentTimeMillis())
 }
-val liveness = LivenessCapture(token.encoded(), frames, token.challenge.nonce, frameKinds)
+val liveness = LivenessCapture(token.encoded(), frames, token.challenge.nonce, frameKinds, depth = depthEvidence)
 val selfie = session.validateSelfie(selfieJpeg, liveness)   // assessed = true: submit needs no selfie
 
 val result = session.submit(SessionSubmission(documentType = DocumentType.NATIONAL_ID))
@@ -298,7 +298,7 @@ when (result.status) {
 session.close()
 ```
 
-Every upload accepts an optional `CaptureContext`: which SDK, pipeline, camera and on-device checks produced it, sent as the `capture_context` field. It is self-reported, never decides a result, and carries no image and no facial measurement. `LivenessCapture.additionalFields` forwards further form fields (such as a platform attestation) with `validateSelfie` and `submit`; a name the request already uses is never sent from there, in any letter case.
+Every upload accepts an optional `CaptureContext`: which SDK, pipeline, camera and on-device checks produced it, sent as the `capture_context` field. It is self-reported, never decides a result, and carries no image and no facial measurement. `startLiveness()` is part of `VerificationSessionApi`, so a capture flow written against the interface still gets a token builder on the server's clock. `LivenessCapture.depth` carries the on-device depth result (null without a depth sensor); send it as `CaptureContext.FaceCaptureInfo.depth`. `LivenessCapture.additionalFields` forwards further form fields (such as a platform attestation) with `validateSelfie` and `submit`; a name the request already uses is never sent from there, in any letter case.
 
 No request is retried, because each upload changes the session. Failures are typed `VerificationException`s: `SessionNotFound`, `SessionExpired`, `InvalidSessionToken`, `SessionAlreadyCompleted`, `SessionWrongState`, `RateLimited` (with `retryAfterSeconds`), `Server` (with the API `code` and `statusCode`), `Network`, `Timeout` and `InvalidResponse`. Printing the credentials, the client or a capture never shows the session token.
 

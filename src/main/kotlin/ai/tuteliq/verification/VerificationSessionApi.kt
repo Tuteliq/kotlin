@@ -19,6 +19,16 @@ interface VerificationSessionApi {
     suspend fun fetchLivenessChallenge(): LivenessChallenge
 
     /**
+     * Fetches a liveness challenge and returns a builder for its token. Start the first
+     * prompt after this returns.
+     *
+     * [VerificationSessionClient] builds it on the server's clock. This default, for other
+     * implementations, builds it on the device's clock.
+     */
+    suspend fun startLiveness(): LivenessTokenBuilder =
+        LivenessTokenBuilder(fetchLivenessChallenge(), System.currentTimeMillis())
+
+    /**
      * Uploads one document side for quality checks and server-side processing.
      *
      * @param jpeg The document image, JPEG.
