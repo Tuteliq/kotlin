@@ -157,6 +157,13 @@ class VerificationSessionClientTest {
     }
 
     @Test
+    fun `reportProgress sends chip_check_failed`() = runTest {
+        val stub = Stub { """{"ok":true}""" }
+        stub.client().reportProgress(VerificationProgressStep.CHIP_CHECK_FAILED)
+        assertEquals(buildJsonObject { put("step", "chip_check_failed") }, Json.parseToJsonElement(stub.body))
+    }
+
+    @Test
     fun `reportProgress ignores failures`() = runTest {
         Stub(HttpStatusCode.TooManyRequests) { """{"error":{"code":"RATE_LIMIT_EXCEEDED","message":"x"}}""" }
             .client().reportProgress(VerificationProgressStep.CONNECTED)
