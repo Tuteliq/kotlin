@@ -18,7 +18,6 @@
 - `getAuditReceipt` for the signed audit receipt of a past request.
 - `getUsageQuota`, the name the other SDKs use for the quota call.
 - Enums `RuleSeverity`, `RuleActionType`, `PolicyAction`, `BatchTextType`, `BatchAnalysisType`, `CustomerKeyAlgorithm` and `ReceiptSignatureAlgorithm`. Those the API returns decode a value this version does not know to `UNKNOWN`.
-
 - `VerificationProgressStep.CHIP_CHECK_FAILED` (`chip_check_failed`): the chip check could not complete on the device's side, so your backend sees where the user stopped.
 - `CreateVerificationSessionInput.documentCountry`: the country the document is from, sent as `document_country`, for documents that name no country.
 
