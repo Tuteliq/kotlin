@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-15
+
 ### Added
 - `GetActionPlanInput.country`: the family's country as an ISO 3166-1 alpha-2 code, so the plan names that country's helplines and emergency number.
 - `ActionPlanResult.generalGuidance`: true when the plan is general guidance for any harm, given because a plan tailored to the situation could not be written.
