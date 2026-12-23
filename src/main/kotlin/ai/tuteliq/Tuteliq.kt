@@ -160,17 +160,11 @@ class Tuteliq internal constructor(
      */
     suspend fun detectGrooming(input: DetectGroomingInput): GroomingResult {
         val body = buildJsonObject {
-            putJsonArray("messages") {
-                input.messages.forEach { msg ->
-                    addJsonObject {
-                        put("sender_role", msg.role.name.lowercase())
-                        put("text", msg.content)
-                    }
-                }
-            }
+            putGroomingMessages(input.messages)
             val contextObj = buildJsonObject {
                 put("platform", resolvePlatform(input.context?.platform))
                 input.childAge?.let { put("child_age", it) }
+                putGroomingContext(input.childAgeSource, input.participantAge, input.participantAgeSource, input.firstContact)
                 input.context?.let {
                     it.language?.let { lang -> put("language", lang) }
                     it.ageGroup?.let { ag -> put("age_group", ag) }
@@ -696,15 +690,10 @@ class Tuteliq internal constructor(
                     put("context", batchContextJson(item.context))
                 }
                 is BatchItem.Grooming -> {
-                    putJsonArray("messages") {
-                        item.messages.forEach { msg ->
-                            addJsonObject {
-                                put("sender_role", msg.role.name.lowercase())
-                                put("text", msg.content)
-                            }
-                        }
-                    }
-                    put("context", batchContextJson(item.context, item.childAge))
+                    putGroomingMessages(item.messages)
+                    put("context", batchContextJson(item.context, item.childAge) {
+                        putGroomingContext(item.childAgeSource, item.participantAge, item.participantAgeSource, item.firstContact)
+                    })
                 }
                 is BatchItem.Emotions -> {
                     putJsonArray("messages") {
@@ -721,12 +710,48 @@ class Tuteliq internal constructor(
         }
     }
 
-    private fun batchContextJson(context: AnalysisContext?, childAge: Int? = null): JsonObject = buildJsonObject {
+    private fun JsonObjectBuilder.putGroomingMessages(messages: List<GroomingMessage>) {
+        putJsonArray("messages") {
+            messages.forEach { msg ->
+                addJsonObject {
+                    put("sender_role", msg.role.name.lowercase())
+                    put("text", msg.content)
+                    msg.senderAge?.let { put("sender_age", it) }
+                    msg.senderAgeSource?.let { put("sender_age_source", it.value) }
+                    msg.timestamp?.let { put("timestamp", it) }
+                }
+            }
+        }
+    }
+
+    /** The grooming context fields besides `child_age`, each only when set. */
+    private fun JsonObjectBuilder.putGroomingContext(
+        childAgeSource: AgeSource?,
+        participantAge: Int?,
+        participantAgeSource: AgeSource?,
+        firstContact: FirstContact?
+    ) {
+        childAgeSource?.let { put("child_age_source", it.value) }
+        participantAge?.let { put("participant_age", it) }
+        participantAgeSource?.let { put("participant_age_source", it.value) }
+        when (firstContact) {
+            is FirstContact.At -> put("first_contact_at", firstContact.time)
+            is FirstContact.ElapsedSeconds -> put("first_contact_elapsed_seconds", firstContact.seconds)
+            null -> Unit
+        }
+    }
+
+    private fun batchContextJson(
+        context: AnalysisContext?,
+        childAge: Int? = null,
+        extra: JsonObjectBuilder.() -> Unit = {}
+    ): JsonObject = buildJsonObject {
         context?.language?.let { put("language", it) }
         context?.ageGroup?.let { put("age_group", it) }
         context?.relationship?.let { put("relationship", it) }
         put("platform", resolvePlatform(context?.platform))
         childAge?.let { put("child_age", it) }
+        extra()
     }
 
     // =========================================================================

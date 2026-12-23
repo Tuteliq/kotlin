@@ -143,6 +143,12 @@ result.messageAnalysis?.forEach { m ->
 }
 ```
 
+**How each age is known.** `childAgeSource`, `participantAgeSource` and, per message, `senderAgeSource` say whether that age is `VERIFIED`, `ESTIMATED`, `SELF_DECLARED` or `UNKNOWN`. Send a source only with its age. Only a verified adult age, or one sent with no source, is taken as showing that the person is an adult.
+
+**First contact.** `firstContact = FirstContact.At("2026-12-22T10:00:00Z")` or `FirstContact.ElapsedSeconds(seconds)` says when the participants first made contact. Message `timestamp`s, in the same format, are read with it. It never lowers an alert; leave it out and nothing changes.
+
+`BatchItem.Grooming` takes the same fields.
+
 ### Unsafe Content Detection
 
 ```kotlin
