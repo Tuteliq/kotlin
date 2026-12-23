@@ -70,6 +70,22 @@ enum class MessageRole {
 }
 
 /**
+ * How a declared age is known.
+ *
+ * Only an age of 18 or more that is [VERIFIED], or sent with no source, is taken as
+ * showing that the person is an adult. An estimated, self-declared or unknown age of
+ * 18 or more is not: the conversation is analysed as if that age had not been sent.
+ * An age under 18 is always used. Send a source only with the age it describes.
+ */
+@Serializable
+enum class AgeSource(val value: String) {
+    @SerialName("verified") VERIFIED("verified"),
+    @SerialName("estimated") ESTIMATED("estimated"),
+    @SerialName("self_declared") SELF_DECLARED("self_declared"),
+    @SerialName("unknown") UNKNOWN("unknown")
+}
+
+/**
  * Supported languages for analysis. English is stable; the others are beta.
  */
 @Serializable
