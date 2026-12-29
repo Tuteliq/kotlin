@@ -878,6 +878,117 @@ class ApiContractTest {
         assertFalse(tailored.client().getActionPlan(GetActionPlanInput(situation = "Invented situation")).generalGuidance)
     }
 
+    // =========================================================================
+    // Grooming: age sources and first contact
+    // =========================================================================
+
+    private val groomingResponse = """{"grooming_risk":"none","flags":[],"confidence":0.1,"rationale":"OK","risk_score":0.0,"recommended_action":"none"}"""
+
+    private fun JsonObject.obj(key: String) = this[key]!!.jsonObject
+    private fun JsonObject.text(key: String) = this[key]?.jsonPrimitive?.content
+    private fun JsonObject.firstMessage() = this["messages"]!!.jsonArray.first().jsonObject
+
+    @Test
+    fun `grooming sends the age sources and the first contact time`() = runTest {
+        val stub = Stub(groomingResponse)
+        stub.client().detectGrooming(
+            DetectGroomingInput(
+                messages = listOf(
+                    GroomingMessage(
+                        MessageRole.ADULT, "hi",
+                        senderAge = 34, senderAgeSource = AgeSource.SELF_DECLARED, timestamp = "2026-12-22T11:00:00Z",
+                    ),
+                ),
+                childAge = 12, childAgeSource = AgeSource.VERIFIED,
+                participantAge = 34, participantAgeSource = AgeSource.ESTIMATED,
+                firstContact = FirstContact.At("2026-12-22T10:00:00Z"),
+            )
+        )
+        val context = stub.lastJson.obj("context")
+        assertEquals("verified", context.text("child_age_source"))
+        assertEquals("34", context.text("participant_age"))
+        assertEquals("estimated", context.text("participant_age_source"))
+        assertEquals("2026-12-22T10:00:00Z", context.text("first_contact_at"))
+        assertFalse(context.containsKey("first_contact_elapsed_seconds"), context.toString())
+        val message = stub.lastJson.firstMessage()
+        assertEquals("34", message.text("sender_age"))
+        assertEquals("self_declared", message.text("sender_age_source"))
+        assertEquals("2026-12-22T11:00:00Z", message.text("timestamp"))
+    }
+
+    @Test
+    fun `grooming sends the elapsed time since first contact`() = runTest {
+        val stub = Stub(groomingResponse)
+        stub.client().detectGrooming(
+            DetectGroomingInput(
+                messages = listOf(GroomingMessage(MessageRole.ADULT, "hi")),
+                firstContact = FirstContact.ElapsedSeconds(86_400.0),
+            )
+        )
+        val context = stub.lastJson.obj("context")
+        assertEquals(86_400.0, context["first_contact_elapsed_seconds"]?.jsonPrimitive?.double)
+        assertFalse(context.containsKey("first_contact_at"), context.toString())
+    }
+
+    @Test
+    fun `grooming omits the age sources and times when not set`() = runTest {
+        val stub = Stub(groomingResponse)
+        stub.client().detectGrooming(
+            DetectGroomingInput(messages = listOf(GroomingMessage(MessageRole.ADULT, "hi")), childAge = 12)
+        )
+        val context = stub.lastJson.obj("context")
+        listOf("child_age_source", "participant_age", "participant_age_source", "first_contact_at", "first_contact_elapsed_seconds")
+            .forEach { assertFalse(context.containsKey(it), it) }
+        assertEquals(setOf("sender_role", "text"), stub.lastJson.firstMessage().keys)
+    }
+
+    @Test
+    fun `a batch grooming item sends the age sources and the first contact`() = runTest {
+        val stub = Stub("""{"results":[],"summary":{"total":0,"successful":0,"failed":0}}""")
+        stub.client().batchAnalyze(
+            BatchAnalyzeInput(
+                listOf(
+                    BatchItem.Grooming(
+                        "a",
+                        listOf(
+                            GroomingMessage(
+                                MessageRole.ADULT, "hi",
+                                senderAge = 34, senderAgeSource = AgeSource.VERIFIED, timestamp = "2026-12-22T10:00:00Z",
+                            ),
+                        ),
+                        childAge = 12, childAgeSource = AgeSource.ESTIMATED,
+                        participantAge = 34, participantAgeSource = AgeSource.UNKNOWN,
+                        firstContact = FirstContact.ElapsedSeconds(60.0),
+                    ),
+                    BatchItem.Grooming("b", listOf(GroomingMessage(MessageRole.ADULT, "hi"))),
+                )
+            )
+        )
+        val items = stub.lastJson["items"]!!.jsonArray
+        val data = items[0].jsonObject.obj("data")
+        val context = data.obj("context")
+        assertEquals("12", context.text("child_age"))
+        assertEquals("estimated", context.text("child_age_source"))
+        assertEquals("34", context.text("participant_age"))
+        assertEquals("unknown", context.text("participant_age_source"))
+        assertEquals(60.0, context["first_contact_elapsed_seconds"]?.jsonPrimitive?.double)
+        val message = data.firstMessage()
+        assertEquals("34", message.text("sender_age"))
+        assertEquals("verified", message.text("sender_age_source"))
+        assertEquals("2026-12-22T10:00:00Z", message.text("timestamp"))
+
+        val plain = items[1].jsonObject.obj("data")
+        listOf("child_age", "child_age_source", "participant_age", "participant_age_source", "first_contact_at", "first_contact_elapsed_seconds")
+            .forEach { assertFalse(plain.obj("context").containsKey(it), it) }
+        assertEquals(setOf("sender_role", "text"), plain.firstMessage().keys)
+    }
+
+    @Test
+    fun `AgeSource wire values`() {
+        assertEquals(listOf("verified", "estimated", "self_declared", "unknown"), AgeSource.entries.map { it.value })
+        assertEquals("\"self_declared\"", Json.encodeToString(AgeSource.serializer(), AgeSource.SELF_DECLARED))
+    }
+
     @Test
     fun `ID_CARD wire value decodes to NATIONAL_ID`() {
         val decoded = Json.decodeFromString<DocumentType>("\"national_id\"")
