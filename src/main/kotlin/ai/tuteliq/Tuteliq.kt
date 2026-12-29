@@ -273,16 +273,10 @@ class Tuteliq internal constructor(
         }
         val summary = if (findings.isEmpty()) "No safety concerns detected." else findings.joinToString(". ")
 
-        val actions = listOfNotNull(
-            bullyingResult?.recommendedAction,
-            unsafeResult?.recommendedAction
+        // The combined action: the strongest of the results.
+        val recommendedAction = RecommendedActions.strongest(
+            listOf(bullyingResult?.recommendedAction, unsafeResult?.recommendedAction)
         )
-        val recommendedAction = when {
-            "immediate_intervention" in actions -> "immediate_intervention"
-            "flag_for_moderator" in actions -> "flag_for_moderator"
-            "monitor" in actions -> "monitor"
-            else -> "none"
-        }
 
         return AnalyzeResult(
             riskLevel = riskLevel,

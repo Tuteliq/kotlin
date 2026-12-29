@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "ai.tuteliq"
-version = "3.1.0"
+version = "3.1.1"
 
 repositories {
     mavenCentral()

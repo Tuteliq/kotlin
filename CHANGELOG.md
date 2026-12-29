@@ -1,5 +1,10 @@
 ## [Unreleased]
 
+## [3.1.1] - 2026-12-29
+
+### Fixed
+- `analyze()` now answers the strongest action of its results, as the API orders them: `none`, `monitor`, `flag_for_review`, `block`, `immediate_intervention`. Before, a result at `flag_for_review` or `block` was answered as `none` or `monitor`. `supportive_outreach` ranks with `flag_for_review`, and `flag_for_review` wins a tie. An action this version does not know counts as `flag_for_review`, and the older spelling `flag_for_moderator` is answered as `flag_for_review`.
+
 ## [3.1.0] - 2026-12-15
 
 ### Added
