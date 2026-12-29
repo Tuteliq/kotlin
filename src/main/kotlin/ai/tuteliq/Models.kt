@@ -28,12 +28,35 @@ data class AnalysisContext(
 
 /**
  * Message for grooming detection.
+ *
+ * @property senderAge Age of this message's sender.
+ * @property senderAgeSource How [senderAge] is known. Send only with [senderAge].
+ * @property timestamp When this message was sent: an ISO 8601 date and time with a time zone,
+ *   such as `2026-12-22T10:00:00Z`. Read only with a [FirstContact], to measure the time from
+ *   first contact to the latest message.
  */
 @Serializable
 data class GroomingMessage(
     val role: MessageRole,
-    val content: String
+    val content: String,
+    val senderAge: Int? = null,
+    val senderAgeSource: AgeSource? = null,
+    val timestamp: String? = null
 )
+
+/**
+ * When the participants of a grooming conversation first made contact.
+ *
+ * A recent first contact keeps an alert from being lowered on the grounds that the people
+ * seem to know each other already. It never lowers anything; leave it out and nothing changes.
+ */
+sealed class FirstContact {
+    /** The date and time of first contact, with a time zone, such as `2026-12-22T10:00:00Z`. */
+    data class At(val time: String) : FirstContact()
+
+    /** The seconds from first contact to the last message in the request. */
+    data class ElapsedSeconds(val seconds: Double) : FirstContact()
+}
 
 /**
  * Message for emotion analysis.
@@ -69,13 +92,23 @@ data class DetectBullyingInput(
 
 /**
  * Input for grooming detection.
+ *
+ * @property childAgeSource How [childAge] is known. Send only with [childAge].
+ * @property participantAge Age of the non-minor participant, when known (e.g. on age-verified platforms).
+ * @property participantAgeSource How [participantAge] is known. Send only with [participantAge].
+ *   An unproven adult [participantAge] is still used to read the age gap.
+ * @property firstContact When the participants first made contact.
  */
 data class DetectGroomingInput(
     val messages: List<GroomingMessage>,
     val childAge: Int? = null,
     val context: AnalysisContext? = null,
     val externalId: String? = null,
-    val metadata: Map<String, Any>? = null
+    val metadata: Map<String, Any>? = null,
+    val childAgeSource: AgeSource? = null,
+    val participantAge: Int? = null,
+    val participantAgeSource: AgeSource? = null,
+    val firstContact: FirstContact? = null
 )
 
 /**
@@ -2103,12 +2136,16 @@ sealed class BatchItem {
         override val type get() = "bullying"
     }
 
-    /** Grooming detection on a conversation. */
+    /** Grooming detection on a conversation. The age and first-contact fields are those of [DetectGroomingInput]. */
     data class Grooming(
         override val id: String,
         val messages: List<GroomingMessage>,
         val context: AnalysisContext? = null,
-        val childAge: Int? = null
+        val childAge: Int? = null,
+        val childAgeSource: AgeSource? = null,
+        val participantAge: Int? = null,
+        val participantAgeSource: AgeSource? = null,
+        val firstContact: FirstContact? = null
     ) : BatchItem() {
         override val type get() = "grooming"
     }

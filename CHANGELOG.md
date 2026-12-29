@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+### Added
+- `AgeSource` (`verified`, `estimated`, `self_declared`, `unknown`): how a declared age is known, as `DetectGroomingInput.childAgeSource` and `participantAgeSource` and `GroomingMessage.senderAgeSource`.
+- `DetectGroomingInput.participantAge` and `GroomingMessage.senderAge`.
+- `FirstContact`: when the participants first made contact, as a date and time (`first_contact_at`) or the seconds since (`first_contact_elapsed_seconds`), with `GroomingMessage.timestamp`.
+- `BatchItem.Grooming` takes the same fields.
+
 ## [3.1.0] - 2026-12-15
 
 ### Added
